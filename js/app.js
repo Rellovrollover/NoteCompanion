@@ -21,6 +21,13 @@
   try { state.nbId = localStorage.getItem('nc-nb') || null; } catch (e) { /* ignore */ }
   const setNotebook = (id) => { if (state.nbId === id) return false; state.nbId = id; state.nbCollapsed = false; try { localStorage.setItem('nc-nb', id || ''); } catch (e) { /* ignore */ } return true; };
   const isNarrow = () => matchMedia('(max-width: 899px)').matches;
+  // Where the formatting bar sits on phones (css: .tox-pop): just above the keyboard, or above the bottom bar when it's down.
+  function placeDock() {
+    const vv = window.visualViewport; if (!vv || !TOUCH) return;
+    const kb = window.innerHeight - vv.height > 120, tb = kb ? null : document.querySelector('.tabbar');
+    const r = tb ? tb.getBoundingClientRect() : null, lift = r && r.height ? Math.max(0, window.innerHeight - r.top) : 0;
+    document.documentElement.style.setProperty('--dock-y', Math.round(vv.offsetTop + vv.height - lift) + 'px');
+  }
   const TOUCH = matchMedia('(pointer: coarse)').matches; // phones and tablets: a little more room under the text while typing
   const themePref = () => { try { return localStorage.getItem('nc-theme') || 'system'; } catch (e) { return 'system'; } };
   const applyTheme = (t) => { if (t === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', t); try { localStorage.setItem('nc-theme', t); } catch (e) { /* ignore */ } };
@@ -1996,6 +2003,7 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
         ed.ui.registry.addButton('maplink', { icon: 'mappin', tooltip: 'Link to Google Maps', onAction: () => { linkSelectionToMaps(ed); scheduleSave(); } });
         if (window.NCSymbols) NCSymbols.attachEditor(ed);
         if (window.NCTableKeys) NCTableKeys.attach(ed, () => scheduleSave());
+        if (window.NCPhoneKeys) NCPhoneKeys.attach(ed);
         // Slash commands
         ed.ui.registry.addAutocompleter('slash', {
           trigger: '/', minChars: 0, columns: 1,
@@ -2015,7 +2023,7 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
         });
         ed.on('input change undo redo SetContent ExecCommand', () => { if (ed.initialized) scheduleSave(); });
         // Phone keyboards' predictive text inserts words without a keyup, so grow the note straight away then too.
-        if (TOUCH) ed.on('input', () => ed.dispatch('ResizeContent'));
+        if (TOUCH) { ed.on('input', () => ed.dispatch('ResizeContent')); ed.on('NodeChange', placeDock); }
         ed.on('blur', () => { if (linkPostcodes(ed)) { ed.undoManager.add(); scheduleSave(); } });
         // Page-end lines follow the text as it grows; the sheet re-fits if the window changes width.
         let brk = 0; const breaks = () => { cancelAnimationFrame(brk); brk = requestAnimationFrame(() => drawBreaks(ed, p)); };
@@ -2807,6 +2815,7 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
       if (!window.visualViewport) return;
       const gap = Math.round(visualViewport.height + visualViewport.offsetTop - window.innerHeight);
       document.documentElement.style.setProperty('--vv-gap', (gap > 8 && gap < 140 ? gap : 0) + 'px');
+      placeDock();
     };
     fixGap();
     for (const ev of ['resize', 'orientationchange', 'pageshow']) window.addEventListener(ev, () => setTimeout(fixGap, 60));
