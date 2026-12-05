@@ -180,6 +180,31 @@
       return [...seen.values()].filter((r) => !onList(r.name)).sort((a, b) => b.n - a.n || a.age - b.age || a.name.localeCompare(b.name));
     };
     const known = () => new Set([...book.current.items, ...book.elsewhere, ...book.past.flatMap((l) => l.items)].map((i) => i.name.toLowerCase()));
+    // Recipes you've shopped for before: one tap puts all of a recipe's items back on the list. A recipe is what it had
+    // on the last past list that used it, plus anything marked for it on this list — so changes carry forward.
+    const DISH = 'recipe: ';
+    const chasing = (name) => book.elsewhere.some((i) => !i.done && keyOf(i.name) === keyOf(name));
+    const recipeDefs = () => {
+      const defs = new Map(), put = (d, i) => { const def = defs.get(d) || { name: d, items: [] }; if (!def.items.some((x) => keyOf(x.name) === keyOf(i.name))) def.items.push(i); defs.set(d, def); };
+      const fromPast = new Map();
+      for (const l of book.past) for (const i of l.items) for (const d of forsOf(i)) { if (!fromPast.has(d)) fromPast.set(d, l); if (fromPast.get(d) === l) put(d, i); }
+      for (const i of book.current.items) for (const d of forsOf(i)) put(d, i);
+      return [...defs.values()];
+    };
+    const recipeSuggestions = () => recipeDefs().filter((d) => !isHidden(DISH + d.name) && !d.items.every((i) => onList(i.name) || chasing(i.name)));
+    async function addDish(def) {
+      const added = [], changed = [];
+      for (const i of def.items) {
+        if (chasing(i.name)) continue; // still being looked for elsewhere
+        const dup = cur().find((x) => keyOf(x.name) === keyOf(i.name));
+        if (dup) { if (!dup.done && forsOf(dup).includes(def.name)) continue; changed.push({ r: dup, done: dup.done, for: forsOf(dup) }); dup.done = false; if (!forsOf(dup).includes(def.name)) dup.for = forsOf(dup).concat(def.name); continue; }
+        const r = { name: i.name, qty: i.qty || 1, note: i.note || '', url: i.url || '', for: [def.name], done: false, list: 'lidl', cat: i.cat || guessCat(i.name), store: 'Aldi' };
+        cur().push(r); added.push(r);
+      }
+      await save(); draw();
+      const n = added.length + changed.filter((c) => c.done).length;
+      ui.toast('Added ' + n + ' for ' + def.name, { label: 'Undo', fn: async () => { for (const r of added) { const k = cur().indexOf(r); if (k >= 0) cur().splice(k, 1); } for (const c of changed) { c.r.done = c.done; c.r.for = c.for; } await save(); draw(); } });
+    }
     const catFor = (name) => { const k = keyOf(name); for (const l of [book.current, ...book.past]) { const hit = l.items.find((i) => keyOf(i.name) === k); if (hit) return hit.cat; } return guessCat(name); };
     async function addText(text, spoken) {
       const recipe = spoken ? null : recipeOf(text); if (recipe) text = recipe.rest;
@@ -260,16 +285,21 @@
       // Regulars: one tap to add.
       if (view === 'lidl' && editRegs) {
         const regs = regulars().filter((r) => !isHidden(r.name)).slice(0, 40);
-        const hide = async (r) => { hidden.push(r.name); await saveHidden(); draw(); ui.toast('Won\u2019t suggest ' + r.name, { label: 'Undo', fn: async () => { hidden = hidden.filter((h) => keyOf(h) !== keyOf(r.name)); await saveHidden(); draw(); } }); };
+        const label = (h) => (h.startsWith(DISH) ? h.slice(DISH.length) + ' (recipe)' : h);
+        const hide = async (r) => { hidden.push(r.name); await saveHidden(); draw(); ui.toast('Won\u2019t suggest ' + label(r.name), { label: 'Undo', fn: async () => { hidden = hidden.filter((h) => keyOf(h) !== keyOf(r.name)); await saveHidden(); draw(); } }); };
         const show = async (h) => { hidden = hidden.filter((x) => keyOf(x) !== keyOf(h)); await saveHidden(); draw(); };
         wrap.append(el('div', { class: 'shop-regs editing' }, el('span', { class: 'shop-regs-label' }, 'Tap to stop suggesting'),
+          ...recipeSuggestions().map((d) => el('button', { class: 'chip shop-reg off', type: 'button', onclick: () => hide({ name: DISH + d.name }) }, '\u2715 ' + d.name + ' (recipe)')),
           ...regs.map((r) => el('button', { class: 'chip shop-reg off', type: 'button', onclick: () => hide(r) }, '\u2715 ' + r.name)),
           el('button', { class: 'chip on shop-reg', type: 'button', onclick: () => { editRegs = false; draw(); } }, 'Done')));
         if (hidden.length) wrap.append(el('div', { class: 'shop-regs' }, el('span', { class: 'shop-regs-label' }, 'Not suggested \u2014 tap to bring back'),
-          ...hidden.map((h) => el('button', { class: 'chip shop-reg more', type: 'button', onclick: () => show(h) }, '\u21a9 ' + h))));
+          ...hidden.map((h) => el('button', { class: 'chip shop-reg more', type: 'button', onclick: () => show(h) }, '\u21a9 ' + label(h)))));
       } else if (view === 'lidl') {
         const regs = regulars().filter((r) => !isHidden(r.name));
-        if (regs.length || hidden.length) {
+        const sugs = recipeSuggestions();
+        if (sugs.length) wrap.append(el('div', { class: 'shop-regs' }, el('span', { class: 'shop-regs-label' }, 'Recipes'),
+          ...sugs.map((d) => el('button', { class: 'chip on shop-reg', type: 'button', title: d.items.map((i) => i.name).join(', '), onclick: () => addDish(d) }, '+ ' + d.name + ' ', el('span', { class: 'sec-count' }, String(d.items.length))))));
+        if (regs.length || hidden.length || sugs.length) {
           const showAll = wrap.dataset.allRegs === '1';
           const shown = showAll ? regs.slice(0, 40) : regs.slice(0, 12);
           wrap.append(el('div', { class: 'shop-regs' }, el('span', { class: 'shop-regs-label' }, 'Regulars'),
