@@ -1554,3 +1554,9 @@ body.fullpage .inkbar { bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
   .tox-silver-sink .tox-pop { position: fixed !important; left: 50% !important; right: auto !important; top: var(--dock-y, 100vh) !important; bottom: auto !important; transform: translate(-50%, calc(-100% - 6px)); max-width: calc(100vw - 12px) !important; max-height: none !important; }
   .tox-silver-sink .tox-pop::before, .tox-silver-sink .tox-pop::after { display: none !important; }
 }
+/* Shopping list: which recipe / meal an item is for, and suggestions you can stop */
+.shop-fors { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.shop-for { font-size: .72rem; font-weight: 600; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 1px 8px; }
+.shop-row.done .shop-for { opacity: .6; }
+.shop-reg.off { color: var(--fg); }
+.shop-dishes { margin-top: 2px; }

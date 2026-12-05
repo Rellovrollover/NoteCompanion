@@ -20,25 +20,37 @@
   const amazonUrl = (r) => r.url || 'https://www.amazon.co.uk/s?k=' + encodeURIComponent(r.name || '');
   const KEYS = {
     'Fresh Produce': ['orange', 'apple', 'banana', 'grape', 'berr', 'lemon', 'lime', 'pear', 'plum', 'peach', 'mango', 'melon', 'pineapple', 'avocado', 'tomato', 'cucumber', 'lettuce', 'salad', 'spinach', 'kale', 'greens', 'broccoli', 'cauliflower', 'carrot', 'onion', 'garlic', 'ginger', 'chilli', 'pepper', 'potato', 'mushroom', 'courgette', 'aubergine', 'leek', 'celery', 'coriander', 'parsley', 'basil', 'mint', 'herb', 'fruit', 'veg', 'cabbage', 'sprout', 'beetroot', 'spring onion', 'corn', 'asparagus', 'butternut', 'butternut squash', 'kiwi', 'cherry'],
-    'Tins and Pantry stuff': ['tin', 'canned', 'chopped tomato', 'passata', 'bean', 'chickpea', 'lentil', 'pasta', 'spaghetti', 'noodle', 'rice', 'couscous', 'oat', 'porridge', 'cereal', 'granola', 'peanut butter', 'jam', 'honey', 'marmite', 'spread', 'oil', 'olive', 'vinegar', 'soy', 'sauce', 'ketchup', 'mayo', 'mustard', 'stock', 'gravy', 'spice', 'paprika', 'cumin', 'curry', 'salt', 'tea', 'coffee', 'hot chocolate', 'crisps', 'nuts', 'biscuit', 'cracker', 'chocolate', 'sweets', 'soup', 'tuna', 'sweetcorn', 'coconut milk', 'puree', 'pesto', 'popcorn', 'protein bar'],
-    'Dairy': ['milk', 'butter', 'cheese', 'cheddar', 'feta', 'mozzarella', 'parmesan', 'halloumi', 'yoghurt', 'yogurt', 'cream', 'egg', 'custard', 'skyr', 'quark'],
+    'Tins and Pantry stuff': ['tin', 'tinned', 'canned', 'chopped tomato', 'passata', 'bean', 'chickpea', 'lentil', 'pasta', 'spaghetti', 'noodle', 'rice', 'couscous', 'oat', 'porridge', 'cereal', 'granola', 'peanut butter', 'jam', 'honey', 'marmite', 'spread', 'oil', 'olive', 'vinegar', 'soy', 'sauce', 'ketchup', 'mayo', 'mustard', 'stock', 'gravy', 'spice', 'paprika', 'cumin', 'curry', 'salt', 'tea', 'coffee', 'hot chocolate', 'crisps', 'nuts', 'jelly bean', 'biscuit', 'cracker', 'chocolate', 'sweets', 'soup', 'tuna', 'sweetcorn', 'coconut milk', 'puree', 'pesto', 'popcorn', 'protein bar'],
+    'Dairy': ['milk', 'butter', 'cheese', 'mascarpone', 'ricotta', 'creme fraiche', 'crème fraîche', 'cheddar', 'feta', 'mozzarella', 'parmesan', 'halloumi', 'yoghurt', 'yogurt', 'cream', 'egg', 'custard', 'skyr', 'quark'],
     'Meat': ['chicken', 'beef', 'pork', 'lamb', 'mince', 'steak', 'bacon', 'sausage', 'ham', 'turkey', 'salmon', 'cod', 'fish', 'prawn', 'chorizo', 'salami', 'meatball', 'burger', 'gammon', 'tofu', 'quorn'],
     'Bakery': ['bread', 'loaf', 'roll', 'bagel', 'croissant', 'wrap', 'pitta', 'tortilla', 'naan', 'bun', 'brioche', 'crumpet', 'muffin', 'cake', 'doughnut', 'baguette', 'sourdough', 'pastry', 'scone'],
-    'Home Baking': ['flour', 'yeast', 'sugar', 'baking powder', 'bicarb', 'icing', 'vanilla', 'cocoa', 'cornflour', 'raisin', 'sultana', 'choc chip', 'sprinkles', 'golden syrup', 'treacle'],
-    'Alcohol/Drinks': ['beer', 'lager', 'cider', 'wine', 'prosecco', 'gin', 'vodka', 'rum', 'whisky', 'water', 'sparkling', 'juice', 'squash', 'cordial', 'coke', 'cola', 'lemonade', 'tonic', 'energy drink', 'drink', 'smoothie', 'oat milk', 'almond milk', 'soya'],
+    'Home Baking': ['flour', 'yeast', 'jelly', 'gelatine', 'ground almonds', 'sugar', 'baking powder', 'bicarb', 'icing', 'vanilla', 'cocoa', 'cornflour', 'raisin', 'sultana', 'choc chip', 'sprinkles', 'golden syrup', 'treacle'],
+    'Alcohol/Drinks': ['beer', 'lager', 'cider', 'wine', 'sherry', 'brandy', 'orange juice', 'apple juice', 'prosecco', 'gin', 'vodka', 'rum', 'whisky', 'water', 'sparkling', 'juice', 'squash', 'cordial', 'coke', 'cola', 'lemonade', 'tonic', 'energy drink', 'drink', 'smoothie', 'oat milk', 'almond milk', 'soya'],
     'Freezer': ['frozen', 'ice cream', 'lolly', 'pizza', 'fish finger', 'chips', 'hash brown', 'waffle', 'garlic bread'],
     'Cleaning': ['washing up', 'bleach', 'sponge', 'cloth', 'kitchen roll', 'toilet roll', 'loo roll', 'bin bag', 'bin liner', 'detergent', 'washing powder', 'washing liquid', 'laundry', 'softener', 'soap', 'shampoo', 'conditioner', 'toothpaste', 'toothbrush', 'deodorant', 'tissue', 'wipes', 'spray', 'cleaner', 'dishwasher', 'foil', 'cling film', 'baking paper', 'freezer bag', 'razor', 'shower gel', 'hand wash']
   };
   function guessCat(name) { const n = ' ' + name.toLowerCase() + ' '; let best = null, len = 0; for (const c of CATS) for (const k of KEYS[c] || []) if (n.includes(k) && k.length > len) { best = c; len = k.length; } return best || 'Tins and Pantry stuff'; }
   function parseLine(s) {
-    let qty = 1, name = s.trim();
+    let qty = 1, name = s.trim(), note = '';
+    // "double cream (250ml)", "pistachios (for praline)": the bit in brackets is the note.
+    let n = name.match(/^(.+?)\s*\(([^()]*)\)\s*$/); if (n) { name = n[1]; note = n[2].trim(); }
     let m = name.match(/^(\d+)\s*[x×]?\s+(.+)$/i); if (m) { qty = +m[1]; name = m[2]; }
     m = name.match(/^(.+?)\s*[x×]\s*(\d+)$/i); if (m) { qty = +m[2]; name = m[1]; }
     const words = { two: 2, three: 3, four: 4, five: 5, six: 6 };
     m = name.match(/^(two|three|four|five|six)\s+(.+)$/i); if (m) { qty = words[m[1].toLowerCase()]; name = m[2]; }
     name = name.replace(/^(a|an|some)\s+/i, '').trim();
-    return { name: name.charAt(0).toUpperCase() + name.slice(1), qty };
+    return { name: name.charAt(0).toUpperCase() + name.slice(1), qty, note };
   }
+  // "Madeira cake recipe: orange juice, sherry, …" → the items, each marked as for "Madeira cake".
+  // Only read as a recipe when it says "recipe" or lists several things, so "Bread: wholemeal" stays one item.
+  function recipeOf(text) {
+    const m = String(text).match(/^\s*([^:,\n]{2,60}?)\s*:\s*([\s\S]+)$/); if (!m) return null;
+    const name = m[1].replace(/^for\s+/i, '').replace(/\s+(recipe|recipes|ingredients)$/i, '').trim();
+    if (!name || !(/(recipe|ingredients)\s*$/i.test(m[1]) || /[,\n;]/.test(m[2]))) return null;
+    return { name: name.charAt(0).toUpperCase() + name.slice(1), rest: m[2] };
+  }
+  // An item can be for more than one dish: kept as a list, written "for A, B" in the note.
+  const forsOf = (r) => (Array.isArray(r.for) ? r.for : r.for ? [r.for] : []).filter(Boolean);
 
   // ---- page <-> lists ----
   // The page keeps every list, newest first, so it reads as a dated record:
@@ -51,14 +63,15 @@
   const fmtDate = (iso) => { const p = String(iso || '').split('-').map(Number); return p.length === 3 && p[0] ? p[2] + ' ' + MONTHS[p[1] - 1] + ' ' + p[0] : ''; };
   const dateIn = (t) => { const m = String(t).match(/(\d{1,2})\s+([A-Za-z]{3})[a-z]*\s+(\d{4})/); if (!m) return ''; const mi = MONTHS.findIndex((x) => x.toLowerCase() === m[2].toLowerCase()); return mi < 0 ? '' : m[3] + '-' + String(mi + 1).padStart(2, '0') + '-' + m[1].padStart(2, '0'); };
   function parseItems(li, mode, heading) {
+    const cite = li.querySelector('cite'); const fors = cite ? cite.textContent.replace(/^\s*for\s+/i, '').split(/\s*,\s*/).map((x) => x.trim()).filter(Boolean) : []; if (cite) cite.remove();
     const em = li.querySelector('em'); const note = em ? em.textContent.trim() : ''; if (em) em.remove();
     const link = li.querySelector('a[href]'); const url = link ? link.getAttribute('href') : '';
     let text = li.textContent.replace(/\s+/g, ' ').trim(); let qty = 1;
     const m = text.match(/^(.*?)\s*[×x]\s*(\d+)$/); if (m) { text = m[1].trim(); qty = +m[2]; }
     if (!text) return null;
     const done = li.getAttribute('data-todo') === 'done' || li.classList.contains('done');
-    return mode === 'elsewhere' ? { name: text, qty, note, done, url, list: 'elsewhere', cat: guessCat(text), store: STORES.includes(heading) ? heading : 'Aldi' }
-      : { name: text, qty, note, done, url, list: 'lidl', cat: CATS.includes(heading) ? heading : guessCat(text), store: 'Aldi' };
+    return mode === 'elsewhere' ? { name: text, qty, note, done, url, for: fors, list: 'elsewhere', cat: guessCat(text), store: STORES.includes(heading) ? heading : 'Aldi' }
+      : { name: text, qty, note, done, url, for: fors, list: 'lidl', cat: CATS.includes(heading) ? heading : guessCat(text), store: 'Aldi' };
   }
   function parseBook(html) {
     const doc = new DOMParser().parseFromString('<div>' + (html || '') + '</div>', 'text/html');
@@ -81,7 +94,7 @@
     }
     return book;
   }
-  const liOf = (r) => '<li data-todo="' + (r.done ? 'done' : '') + '">' + (r.url ? '<a href="' + esc(r.url) + '">' + esc(r.name) + '</a>' : esc(r.name)) + ((r.qty || 1) > 1 ? ' ×' + r.qty : '') + (r.note ? ' <em>' + esc(r.note) + '</em>' : '') + '</li>';
+  const liOf = (r) => '<li data-todo="' + (r.done ? 'done' : '') + '">' + (r.url ? '<a href="' + esc(r.url) + '">' + esc(r.name) + '</a>' : esc(r.name)) + ((r.qty || 1) > 1 ? ' ×' + r.qty : '') + (r.note ? ' <em>' + esc(r.note) + '</em>' : '') + (forsOf(r).length ? ' <cite>for ' + esc(forsOf(r).join(', ')) + '</cite>' : '') + '</li>';
   const aisles = (rows) => { let h = ''; for (const c of CATS) { const r = rows.filter((i) => i.cat === c); if (r.length) h += '<h3>' + esc(c) + '</h3><ul>' + r.map(liOf).join('') + '</ul>'; } const other = rows.filter((i) => !CATS.includes(i.cat)); if (other.length) h += '<h3>Other</h3><ul>' + other.map(liOf).join('') + '</ul>'; return h; };
   function serialiseBook(book) {
     let h = '<h2>Shopping list · ' + (book.current.date ? 'started ' + fmtDate(book.current.date) : 'current') + '</h2>' + (aisles(book.current.items) || '<p>Nothing on it yet.</p>');
@@ -148,7 +161,12 @@
     let book = parseBook(p.html);
     if (!book.current.date) book.current.date = todayISO();
     let view = 'lidl'; try { view = localStorage.getItem('nc-shop-view') || 'lidl'; } catch (e) { /* ignore */ }
-    let confirmMove = false, confirmClear = false;
+    let confirmMove = false, confirmClear = false, editRegs = false, only = '';
+    // Suggestions you've said aren't relevant: kept on the app tile, so every device stops suggesting them.
+    const tile = await findTile();
+    let hidden = Array.isArray(tile && tile.shopHide) ? tile.shopHide.slice() : [];
+    const isHidden = (name) => hidden.some((h) => keyOf(h) === keyOf(name));
+    const saveHidden = async () => { if (tile) { tile.shopHide = hidden.slice(); await pages.update(tile.id, { shopHide: tile.shopHide }); } };
     const wrap = el('div', { class: 'shop' }); host.append(wrap);
     const save = async () => { const html = serialiseBook(book); await pages.update(p.id, { html }); p.html = html; ui.changed && ui.changed(); };
     const cur = () => book.current.items;
@@ -164,25 +182,29 @@
     const known = () => new Set([...book.current.items, ...book.elsewhere, ...book.past.flatMap((l) => l.items)].map((i) => i.name.toLowerCase()));
     const catFor = (name) => { const k = keyOf(name); for (const l of [book.current, ...book.past]) { const hit = l.items.find((i) => keyOf(i.name) === k); if (hit) return hit.cat; } return guessCat(name); };
     async function addText(text, spoken) {
-      const parts = spoken ? splitSpoken(text, known()) : text.split(/[\n,;]|\band\b/i).map((x) => x.trim()).filter(Boolean);
-      const added = [], already = [];
+      const recipe = spoken ? null : recipeOf(text); if (recipe) text = recipe.rest;
+      const parts = spoken ? splitSpoken(text, known()) : text.split(/[\n,;](?![^()]*\))|\band\b(?![^()]*\))/i).map((x) => x.trim()).filter(Boolean);
+      const added = [], already = [], tagged = [];
+      const tag = (r) => { if (recipe && !forsOf(r).includes(recipe.name)) { r.for = forsOf(r).concat(recipe.name); return true; } return false; };
       for (const t of parts) {
         const q = parseLine(t); if (!q.name) continue;
-        if (view === 'else') { book.elsewhere.push({ name: q.name, qty: q.qty, note: '', done: false, list: 'elsewhere', cat: guessCat(q.name), store: 'Aldi' }); added.push(book.elsewhere[book.elsewhere.length - 1]); continue; }
+        const fors = recipe ? [recipe.name] : [];
+        if (view === 'else') { book.elsewhere.push({ name: q.name, qty: q.qty, note: q.note, for: fors, done: false, list: 'elsewhere', cat: guessCat(q.name), store: 'Aldi' }); added.push(book.elsewhere[book.elsewhere.length - 1]); continue; }
         const dup = cur().find((i) => keyOf(i.name) === keyOf(q.name));
-        if (dup && !dup.done) { already.push(dup.name); continue; }
-        if (dup && dup.done) { dup.done = false; dup.qty = q.qty; added.push(dup); continue; }
-        const r = { name: q.name, qty: q.qty, note: '', done: false, list: 'lidl', cat: catFor(q.name), store: 'Aldi' };
+        // Already on the list: it just gets marked as for this recipe too.
+        if (dup && !dup.done) { if (tag(dup)) tagged.push(dup); else already.push(dup.name); continue; }
+        if (dup && dup.done) { dup.done = false; dup.qty = q.qty; if (q.note) dup.note = q.note; tag(dup); added.push(dup); continue; }
+        const r = { name: q.name, qty: q.qty, note: q.note, for: fors, done: false, list: 'lidl', cat: catFor(q.name), store: 'Aldi' };
         cur().push(r); added.push(r);
       }
-      if (!added.length && !already.length) return;
+      if (!added.length && !already.length && !tagged.length) return;
       await save(); draw();
       // One item: say which aisle it went to. Several: just how many, so the message stays short.
       const where = (r) => (view === 'else' ? 'Elsewhere' : (r.cat || 'Tins and Pantry stuff'));
       const short = (n) => (n.length > 40 ? n.slice(0, 38).trimEnd() + '…' : n);
-      let msg = added.length === 1 ? 'Added ' + short(added[0].name) + ' to ' + where(added[0]) : added.length ? 'Added ' + added.length + ' items' : '';
+      let msg = recipe ? 'Added ' + added.length + ' for ' + short(recipe.name) + (tagged.length ? ' (' + tagged.length + ' already on)' : '') : added.length === 1 ? 'Added ' + short(added[0].name) + ' to ' + where(added[0]) : added.length ? 'Added ' + added.length + ' items' : '';
       if (already.length) msg += (msg ? ' · ' : '') + (already.length === 1 ? already[0] : already.length + ' items') + ' already on';
-      ui.toast(msg, added.length ? { label: 'Undo', fn: async () => { for (const r of added) { const a = view === 'else' ? book.elsewhere : cur(); const i = a.indexOf(r); if (i >= 0) a.splice(i, 1); } await save(); draw(); } } : undefined);
+      ui.toast(msg, added.length || tagged.length ? { label: 'Undo', fn: async () => { for (const r of tagged) r.for = forsOf(r).filter((x) => x !== recipe.name); for (const r of added) { const a = view === 'else' ? book.elsewhere : cur(); const i = a.indexOf(r); if (i >= 0) a.splice(i, 1); } await save(); draw(); } } : undefined);
     }
     let rec = null;
     const draw = () => {
@@ -234,16 +256,26 @@
         } catch (err) { rec = null; ui.toast('Speech isn\u2019t available here — use the keyboard mic'); }
       });
       wrap.append(el('div', { class: 'shop-add' }, el('div', { class: 'shop-entry' }, entry, mic),
-        el('p', { class: 'sub' }, (SR ? 'Enter to add, commas for several, or tap the mic and say them (it stops after a pause). ' : 'Enter to add, commas for several; the keyboard mic works for speaking them. ') + 'Swipe an item right when you\u2019ve got it, left to delete.')));
+        el('p', { class: 'sub' }, (SR ? 'Enter to add, commas for several, or tap the mic and say them. ' : 'Enter to add, commas for several. ') + 'Swipe right when you\u2019ve got it, left to delete. For a recipe, start with its name: \u201cMadeira cake: sherry, \u2026\u201d')));
       // Regulars: one tap to add.
-      if (view === 'lidl') {
-        const regs = regulars();
-        if (regs.length) {
+      if (view === 'lidl' && editRegs) {
+        const regs = regulars().filter((r) => !isHidden(r.name)).slice(0, 40);
+        const hide = async (r) => { hidden.push(r.name); await saveHidden(); draw(); ui.toast('Won\u2019t suggest ' + r.name, { label: 'Undo', fn: async () => { hidden = hidden.filter((h) => keyOf(h) !== keyOf(r.name)); await saveHidden(); draw(); } }); };
+        const show = async (h) => { hidden = hidden.filter((x) => keyOf(x) !== keyOf(h)); await saveHidden(); draw(); };
+        wrap.append(el('div', { class: 'shop-regs editing' }, el('span', { class: 'shop-regs-label' }, 'Tap to stop suggesting'),
+          ...regs.map((r) => el('button', { class: 'chip shop-reg off', type: 'button', onclick: () => hide(r) }, '\u2715 ' + r.name)),
+          el('button', { class: 'chip on shop-reg', type: 'button', onclick: () => { editRegs = false; draw(); } }, 'Done')));
+        if (hidden.length) wrap.append(el('div', { class: 'shop-regs' }, el('span', { class: 'shop-regs-label' }, 'Not suggested \u2014 tap to bring back'),
+          ...hidden.map((h) => el('button', { class: 'chip shop-reg more', type: 'button', onclick: () => show(h) }, '\u21a9 ' + h))));
+      } else if (view === 'lidl') {
+        const regs = regulars().filter((r) => !isHidden(r.name));
+        if (regs.length || hidden.length) {
           const showAll = wrap.dataset.allRegs === '1';
           const shown = showAll ? regs.slice(0, 40) : regs.slice(0, 12);
           wrap.append(el('div', { class: 'shop-regs' }, el('span', { class: 'shop-regs-label' }, 'Regulars'),
             ...shown.map((r) => el('button', { class: 'chip shop-reg', type: 'button', title: 'On ' + r.n + ' list' + (r.n === 1 ? '' : 's'), onclick: async () => { const item = { name: r.name, qty: 1, note: '', done: false, list: 'lidl', cat: r.cat || guessCat(r.name), store: 'Aldi' }; const dup = cur().find((i) => keyOf(i.name) === keyOf(r.name)); if (dup) dup.done = false; else cur().push(item); await save(); draw(); ui.toast('Added ' + r.name + ' to ' + ((dup || item).cat || 'Tins and Pantry stuff'), { label: 'Undo', fn: async () => { if (dup) dup.done = true; else { const i = cur().indexOf(item); if (i >= 0) cur().splice(i, 1); } await save(); draw(); } }); } }, '+ ' + r.name)),
-            regs.length > 12 ? el('button', { class: 'chip shop-reg more', type: 'button', onclick: () => { wrap.dataset.allRegs = showAll ? '' : '1'; draw(); } }, showAll ? 'Fewer' : 'More (' + (Math.min(regs.length, 40) - 12) + ')') : null));
+            regs.length > 12 ? el('button', { class: 'chip shop-reg more', type: 'button', onclick: () => { wrap.dataset.allRegs = showAll ? '' : '1'; draw(); } }, showAll ? 'Fewer' : 'More (' + (Math.min(regs.length, 40) - 12) + ')') : null,
+            el('button', { class: 'chip shop-reg more', type: 'button', title: 'Stop suggesting things that aren\u2019t relevant', onclick: () => { editRegs = true; draw(); } }, 'Edit')));
         }
       }
       // Swipe a row: right = got it (or put back), left = delete (with Undo).
@@ -280,17 +312,24 @@
       };
       const rowEl = (r, alt) => swipeRow(el('div', { class: 'shop-row' + (r.done ? ' done' : '') },
         el('button', { class: 'shop-tick', type: 'button', 'aria-label': r.done ? 'Untick' : 'Tick', onclick: async () => { r.done = !r.done; confirmMove = false; await save(); draw(); } }, el('span', {})),
-        el('button', { class: 'shop-body', type: 'button', onclick: () => editSheet(r) }, el('span', { class: 'shop-name' }, r.name), r.note ? el('span', { class: 'shop-note' }, r.note) : null),
+        el('button', { class: 'shop-body', type: 'button', onclick: () => editSheet(r) }, el('span', { class: 'shop-name' }, r.name), r.note ? el('span', { class: 'shop-note' }, r.note) : null, forsOf(r).length ? el('span', { class: 'shop-fors' }, ...forsOf(r).map((x) => el('span', { class: 'shop-for' }, x))) : null),
         el('div', { class: 'shop-side' }, alt && r.store === 'Amazon' ? el('a', { class: 'shop-amz', href: amazonUrl(r), target: '_blank', rel: 'noopener', title: r.url ? 'Open this product in Amazon' : 'Search Amazon for it', onclick: (e) => e.stopPropagation() }, r.url ? 'Open ↗' : 'Search ↗') : null, alt ? el('button', { class: 'shop-store', type: 'button', onclick: async () => { r.store = STORES[(STORES.indexOf(r.store || 'Aldi') + 1) % STORES.length]; await save(); draw(); } }, r.store || 'Aldi') : null, el('button', { class: 'shop-qty', type: 'button', 'aria-label': 'Quantity ' + (r.qty || 1) + ', tap to change', onclick: async (e) => { e.stopPropagation(); const q = r.qty || 1; r.qty = q >= 4 ? 1 : q + 1; await save(); draw(); } }, '×' + (r.qty || 1)))), r);
       const group = (title, rows, alt) => { const sec = el('section', { class: 'shop-aisle' }, el('h3', {}, el('span', {}, title), el('span', { class: 'sub' }, rows.filter((x) => !x.done).length + ' of ' + rows.length))); const box = el('div', { class: 'shop-rows' }); for (const r of rows.slice().sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0))) box.append(rowEl(r, alt)); sec.append(box); return sec; };
+      // Recipes on this list: tap one to see just its items (still in aisle order), tap again for everything.
+      const pool = view === 'lidl' ? lidl : els;
+      const dishes = [...new Set(pool.flatMap(forsOf))];
+      if (only && !dishes.includes(only)) only = '';
+      const shown = (rows) => (only ? rows.filter((r) => forsOf(r).includes(only)) : rows);
+      if (dishes.length) wrap.append(el('div', { class: 'shop-regs shop-dishes' }, el('span', { class: 'shop-regs-label' }, 'For'),
+        ...dishes.map((d) => { const n = pool.filter((r) => !r.done && forsOf(r).includes(d)).length; return el('button', { class: 'chip shop-reg' + (only === d ? ' on' : ''), type: 'button', onclick: () => { only = only === d ? '' : d; draw(); } }, d + ' ', el('span', { class: 'sec-count' }, String(n))); })));
       if (view === 'lidl') {
-        wrap.append(el('div', { class: 'shop-listhead' }, el('b', {}, 'This list'), el('span', { class: 'sub' }, 'started ' + fmtDate(book.current.date))));
+        wrap.append(el('div', { class: 'shop-listhead' }, el('b', {}, only ? 'For ' + only : 'This list'), el('span', { class: 'sub' }, 'started ' + fmtDate(book.current.date))));
         const last = book.past[0];
         const carry = last ? last.items.filter((i) => !i.done && !cur().some((c) => keyOf(c.name) === keyOf(i.name))) : [];
         if (carry.length && lidl.filter((i) => !i.done).length < 40) wrap.append(el('button', { class: 'btn shop-carry', type: 'button', onclick: async () => { for (const i of carry) cur().push(Object.assign({}, i, { done: false })); await save(); draw(); ui.toast('Brought over ' + carry.length + ' from ' + fmtDate(last.date)); } }, 'Bring over ' + carry.length + ' unticked from the ' + fmtDate(last.date) + ' list'));
         if (!lidl.length) wrap.append(el('p', { class: 'sub shop-empty' }, 'Nothing on the list yet.'));
-        for (const c of CATS) { const rows = lidl.filter((i) => i.cat === c); if (rows.length) wrap.append(group(c, rows, false)); }
-        const other = lidl.filter((i) => !CATS.includes(i.cat)); if (other.length) wrap.append(group('Other', other, false));
+        for (const c of CATS) { const rows = shown(lidl).filter((i) => i.cat === c); if (rows.length) wrap.append(group(c, rows, false)); }
+        const other = shown(lidl).filter((i) => !CATS.includes(i.cat)); if (other.length) wrap.append(group('Other', other, false));
         const un = lidl.filter((i) => !i.done).length;
         wrap.append(el('div', { class: 'shop-actions' },
           lidl.length ? el('button', { class: 'btn' + (confirmMove ? ' danger' : ''), type: 'button', disabled: un ? null : '', onclick: async () => { if (!confirmMove) { confirmMove = true; draw(); setTimeout(() => { if (confirmMove) { confirmMove = false; draw(); } }, 4000); return; } confirmMove = false; for (const i of lidl) if (!i.done) book.elsewhere.push(Object.assign({}, i, { list: 'elsewhere', store: 'Aldi' })); book.current.items = lidl.filter((i) => i.done); await save(); view = 'else'; draw(); ui.toast('Moved ' + un + ' to Elsewhere'); } }, confirmMove ? 'Tap again to confirm' : 'Not found at Lidl → send ' + un + ' unticked to Elsewhere') : null,
@@ -315,7 +354,7 @@
         }
       } else {
         if (!els.length) wrap.append(el('p', { class: 'sub shop-empty' }, 'Nothing to chase elsewhere. Unticked Lidl items land here after a shop.'));
-        for (const st of STORES) { const rows = els.filter((i) => (i.store || 'Aldi') === st); if (rows.length) wrap.append(group(st, rows, true)); }
+        for (const st of STORES) { const rows = shown(els).filter((i) => (i.store || 'Aldi') === st); if (rows.length) wrap.append(group(st, rows, true)); }
         if (els.length) {
           const ticked = els.filter((i) => i.done).length;
           wrap.append(el('div', { class: 'shop-actions' },
@@ -350,15 +389,19 @@
         let qty = r.qty || 1; const qv = el('output', {}, String(qty));
         const cat = el('select', {}, ...CATS.map((c) => el('option', { selected: c === r.cat ? '' : null }, c)));
         const storeSeg = el('div', { class: 'shift-chips' }, ...STORES.map((s) => el('button', { class: 'chip' + ((r.store || 'Aldi') === s ? ' on' : ''), type: 'button', onclick: (e) => { r.store = s; for (const b of e.target.parentNode.children) b.classList.toggle('on', b === e.target); } }, s)));
+        const allDishes = [...new Set([...book.current.items, ...book.elsewhere, ...book.past.flatMap((l) => l.items)].flatMap(forsOf))].sort();
+        const dl = el('datalist', { id: 'shop-dishes' }, ...allDishes.map((d) => el('option', { value: d })));
+        const forIn = el('input', { type: 'text', value: forsOf(r).join(', '), placeholder: 'recipe or meal, e.g. Madeira cake', list: 'shop-dishes' });
         const link = el('input', { type: 'url', value: r.url || '', placeholder: 'Amazon product link (optional)', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' });
-        const apply = () => { r.name = name.value.trim() || r.name; r.note = note.value.trim(); r.qty = qty; r.cat = cat.value; r.url = link.value.trim(); };
+        const apply = () => { r.name = name.value.trim() || r.name; r.note = note.value.trim(); r.qty = qty; r.cat = cat.value; r.url = link.value.trim(); r.for = [...new Set(forIn.value.split(',').map((x) => x.trim()).filter(Boolean))]; };
         const inEls = r.list === 'elsewhere';
         box.append(el('h2', {}, 'Edit item'),
           el('label', { class: 'shift-field' }, el('span', {}, 'Item'), name),
           el('div', { class: 'shift-two' }, el('label', { class: 'shift-field' }, el('span', {}, 'Quantity'), el('div', { class: 'shop-step' }, el('button', { type: 'button', onclick: () => { qty = Math.max(1, qty - 1); qv.textContent = qty; } }, '−'), qv, el('button', { type: 'button', onclick: () => { qty = Math.min(99, qty + 1); qv.textContent = qty; } }, '+'))), el('label', { class: 'shift-field' }, el('span', {}, 'Aisle'), cat)),
           el('label', { class: 'shift-field' }, el('span', {}, 'Note'), note),
-          inEls ? el('div', { class: 'shift-field' }, el('span', {}, 'Try at'), storeSeg) : null,
-          inEls ? el('label', { class: 'shift-field' }, el('span', {}, 'Link'), link) : null,
+          el('label', { class: 'shift-field' }, el('span', {}, 'For'), forIn, dl),
+          inEls ? el('div', { class: 'shift-field' }, el('span', {}, 'Try at'), storeSeg) : '',
+          inEls ? el('label', { class: 'shift-field' }, el('span', {}, 'Link'), link) : '',
           el('div', { class: 'actions' },
             el('button', { class: 'btn danger', type: 'button', onclick: async () => { const a = inEls ? book.elsewhere : cur(); const i = a.indexOf(r); if (i >= 0) a.splice(i, 1); close(); await save(); draw(); } }, 'Delete'),
             inEls ? el('button', { class: 'btn', type: 'button', onclick: async () => { apply(); book.elsewhere.splice(book.elsewhere.indexOf(r), 1); cur().push(Object.assign(r, { list: 'lidl', done: false })); close(); await save(); draw(); } }, 'Back to Lidl')
