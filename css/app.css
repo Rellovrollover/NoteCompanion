@@ -1560,3 +1560,29 @@ body.fullpage .inkbar { bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
 .shop-row.done .shop-for { opacity: .6; }
 .shop-reg.off { color: var(--fg); }
 .shop-dishes { margin-top: 2px; }
+/* GP Guide: quick reference over its notebook */
+.gd-head { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+.gd-head .searchbox { flex: 1; min-width: 0; }
+.gd-topics { margin-bottom: 12px; }
+.gd-sec { margin-bottom: 18px; }
+.gd-sec-h { font-size: .74rem; text-transform: uppercase; letter-spacing: .07em; color: var(--accent); margin: 0 0 6px; }
+.gd-card { border: 1px solid var(--line); border-radius: 12px; background: var(--paper); margin-bottom: 8px; }
+.gd-card > summary { list-style: none; cursor: pointer; padding: 11px 14px; display: grid; gap: 2px; }
+.gd-card > summary::-webkit-details-marker { display: none; }
+.gd-card > summary b { font-weight: 600; line-height: 1.3; }
+.gd-card > summary .gd-peek { font-size: .84rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gd-card[open] > summary .gd-peek { display: none; }
+.gd-card[open] > summary { padding-bottom: 4px; }
+.gd-card.pinned { border-color: var(--accent); }
+.gd-pin { color: var(--accent); font-size: .8rem; }
+.gd-content { padding: 0 14px 4px; line-height: 1.5; }
+.gd-content ul, .gd-content ol { margin: 4px 0; padding-left: 1.2em; }
+.gd-content p { margin: 4px 0; }
+.gd-content img { max-width: 100%; height: auto; border-radius: 8px; }
+.gd-content table { border-collapse: collapse; margin: 6px 0; }
+.gd-content td, .gd-content th { border: 1px solid var(--line); padding: 4px 8px; vertical-align: top; }
+.gd-tel { font-weight: 600; white-space: nowrap; }
+.gd-foot { display: flex; gap: 6px; justify-content: flex-end; padding: 4px 10px 10px; }
+.gd mark { background: color-mix(in srgb, var(--accent) 22%, transparent); color: inherit; border-radius: 3px; }
+@media (max-width: 899px) { .gd .tagchips { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px 12px; padding: 2px 16px 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; } }
+.gd .tagchips .chip { flex: none; white-space: nowrap; }
