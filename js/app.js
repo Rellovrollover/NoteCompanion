@@ -1535,6 +1535,10 @@
     @font-face { font-family: Carlito; font-style: italic; font-weight: 700; src: url('${FONT_BASE}carlito-latin-700-italic.woff2') format('woff2'); }
     :root { --pitch: 24px; --rule: rgba(47,93,138,.18); --grid: rgba(47,93,138,.13); --ink: #1a1d23; color-scheme: light; }
     html { background-color: var(--page, #ffffff); min-height: 100%; }
+    /* The mouse's text cursor: dark with a white outline. Windows' own one inverts whatever is under it, so it all but
+       vanishes over mid-greys — table borders, ruled lines, shading, text. This one shows on any background. Anything
+       with its own pointer (links to maps, toggles, pictures, table edges) keeps it: :where() has no weight. */
+    @media (pointer: fine) { :where(html, body, body *) { cursor: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='26' viewBox='0 0 16 26'><g fill='none' stroke-linecap='round' stroke-linejoin='round'><path d='M4.5 3h2L8 4.5 9.5 3h2M8 4.5v17M4.5 23h2L8 21.5 9.5 23h2' stroke='%23fff' stroke-width='4.2'/><path d='M4.5 3h2L8 4.5 9.5 3h2M8 4.5v17M4.5 23h2L8 21.5 9.5 23h2' stroke='%23111' stroke-width='1.7'/></g></svg>") 8 13, text; } }
     body { background: transparent; color: var(--ink); font-family: Calibri, Carlito, "Segoe UI", -apple-system, system-ui, sans-serif; font-size: 17px; line-height: var(--pitch); padding: var(--pitch) 12px var(--pitch); max-width: none; margin: 0; box-sizing: border-box; min-height: 100%; }
     html.paper-ruled:not(.sized), html.sized.paper-ruled body { background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--pitch) - 1px), var(--rule) calc(var(--pitch) - 1px), var(--rule) var(--pitch)); background-origin: border-box; }
     html.paper-grid:not(.sized), html.sized.paper-grid body { background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--pitch) - 1px), var(--grid) calc(var(--pitch) - 1px), var(--grid) var(--pitch)), repeating-linear-gradient(to right, transparent 0, transparent calc(var(--pitch) - 1px), var(--grid) calc(var(--pitch) - 1px), var(--grid) var(--pitch)); background-origin: border-box; }
