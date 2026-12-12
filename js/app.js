@@ -1566,7 +1566,9 @@
     /* Table edges: only column widths can be dragged (rows fit their text) and the grab strip is thin, so the pointer
        isn't forever turning into a resize arrow (every row edge, every 24px) as it moves over a table. */
     .ephox-snooker-resizer-rows { display: none !important; }
-    .ephox-snooker-resizer-cols { width: 5px !important; margin-left: 1px; }
+    .ephox-snooker-resizer-cols { width: 4px !important; margin-left: 1.5px; }
+    /* …and where a column edge can be dragged, the pointer is a bold outlined ⇹ rather than Chrome's hairline one. */
+    @media (pointer: fine) { .ephox-snooker-resizer-cols, .ephox-dragster-blocker { cursor: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><g fill='none' stroke-linecap='round' stroke-linejoin='round'><path d='M10.5 4.5v15M13.5 4.5v15M6.5 9 3.5 12l3 3M3.5 12h5M17.5 9l3 3-3 3M15.5 12h5' stroke='%23fff' stroke-width='4.2'/><path d='M10.5 4.5v15M13.5 4.5v15M6.5 9 3.5 12l3 3M3.5 12h5M17.5 9l3 3-3 3M15.5 12h5' stroke='%23111' stroke-width='1.7'/></g></svg>") 12 12, col-resize !important; } }
     a.wikilink { color: #1f3a5f; text-decoration: none; border-bottom: 1px dashed currentColor; }
     a.maplink { color: #1f6b46; text-decoration: none; border-bottom: 1px dashed currentColor; cursor: pointer; }
     a.maplink::before { content: ''; display: inline-block; width: .62em; height: .62em; margin-right: .22em; border-radius: 50% 50% 50% 0; background: currentColor; transform: rotate(-45deg) translateY(-.08em); }
