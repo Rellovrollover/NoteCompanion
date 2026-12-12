@@ -1559,6 +1559,10 @@
     img { max-width: 100%; height: auto; border-radius: 8px; vertical-align: top; }
     table { border-collapse: collapse; width: 100%; } td, th { border: 1px solid #b9b4a8; padding: 0 8px; line-height: var(--pitch); vertical-align: top; } th { background: rgba(127,127,127,.12); }
     table.nc-auto { width: auto; } table.nc-auto td, table.nc-auto th { min-width: 4em; }
+    /* Table edges: only column widths can be dragged (rows fit their text) and the grab strip is thin, so the pointer
+       isn't forever turning into a resize arrow (every row edge, every 24px) as it moves over a table. */
+    .ephox-snooker-resizer-rows { display: none !important; }
+    .ephox-snooker-resizer-cols { width: 5px !important; margin-left: 1px; }
     a.wikilink { color: #1f3a5f; text-decoration: none; border-bottom: 1px dashed currentColor; }
     a.maplink { color: #1f6b46; text-decoration: none; border-bottom: 1px dashed currentColor; cursor: pointer; }
     a.maplink::before { content: ''; display: inline-block; width: .62em; height: .62em; margin-right: .22em; border-radius: 50% 50% 50% 0; background: currentColor; transform: rotate(-45deg) translateY(-.08em); }

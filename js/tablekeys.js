@@ -8,6 +8,7 @@
 //   Ctrl+Alt+R / Ctrl+Alt+E                 → adds a column to the right / left
 //   Delete, Delete at the start of an empty row → deletes the row
 //   Arrow keys                              → move cell to cell (left/right at the ends of a cell, up/down by column)
+//   Ctrl+A                                  → everything in the cell; again → the whole table; again → the whole note
 (function () {
   const BLANK = /[\s ​﻿]/g;
   function attach(ed, changed) {
@@ -81,6 +82,23 @@
     let armed = null;
     const disarm = () => { if (!armed) return; for (const c of armed.cells) c.removeAttribute('data-mce-selected'); armed = null; };
 
+    // ---- Ctrl+A: the cell, then the table ----
+    let lastCell = null; // an empty cell has nothing to highlight, so remember it was "selected"
+    function wholeCell(td) {
+      const r = ed.selection.getRng();
+      if (!td.contains(r.startContainer) || !td.contains(r.endContainer)) return false;
+      if (empty(td)) return lastCell === td;
+      if (r.collapsed) return false;
+      const before = doc().createRange(), after = doc().createRange();
+      before.setStart(td, 0); before.setEnd(r.startContainer, r.startOffset);
+      after.setStart(r.endContainer, r.endOffset); after.setEnd(td, td.childNodes.length);
+      return !before.toString().replace(BLANK, '') && !after.toString().replace(BLANK, '');
+    }
+    function selectTable(t) {
+      for (const c of t.querySelectorAll('[data-mce-selected]')) c.removeAttribute('data-mce-selected');
+      const r = doc().createRange(); r.selectNode(t); ed.selection.setRng(r); ed.nodeChanged();
+    }
+
     // Slash commands and symbol codes use Enter / Tab to pick from their pop-up: leave those keys to them.
     let menuOpen = false;
     ed.on('AutocompleterStart AutocompleterUpdate', () => { menuOpen = true; });
@@ -89,6 +107,8 @@
       if (e.isComposing || e.defaultPrevented || menuOpen) return;
       const k = e.key, plain = !e.ctrlKey && !e.metaKey && !e.altKey;
       if (k !== 'Delete') disarm();
+      const selAll = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === 'KeyA';
+      if (!selAll && !/^(Control|Meta|Shift|Alt)$/.test(k)) lastCell = null;
       const td = cellOf(ed.selection.getNode());
       const stop = () => { e.preventDefault(); e.stopImmediatePropagation && e.stopImmediatePropagation(); return true; };
 
@@ -103,6 +123,14 @@
       }
       if (!td) return;
       const tr = td.parentNode, t = ownTable(td), rows = rowsOf(t), ri = rows.indexOf(tr);
+      // First press: everything in this cell. Pressed again with the cell (or several cells) selected: the whole table.
+      // Once the table is selected the caret isn't in a cell any more, so a third press selects the whole note as usual.
+      if (selAll) {
+        const several = t.querySelectorAll('td[data-mce-selected],th[data-mce-selected]').length > 1;
+        if (several || wholeCell(td)) { lastCell = null; selectTable(t); return stop(); }
+        ed.selection.select(td, true); lastCell = td; ed.nodeChanged();
+        return stop();
+      }
       const lastCol = tr.cells[tr.cells.length - 1] === td;
 
       if (k === 'Enter' && !e.shiftKey) {
@@ -193,7 +221,7 @@
       ed.selection.setRng(r); ed.selection.scrollIntoView(); return true;
     }
     ed.on('keydown', onKey, true);
-    ed.on('mousedown blur', disarm);
+    ed.on('mousedown blur', () => { disarm(); lastCell = null; });
   }
   window.NCTableKeys = { attach };
 })();
