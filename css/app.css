@@ -1661,11 +1661,6 @@ body.typing-note .toast { bottom: auto; top: calc(var(--dock-y, 100vh) - 120px);
 @media (max-width: 899px) {
   .page-view > .metarow { margin-top: -4px; padding-top: 6px; justify-self: stretch; }
   .page-view > .metarow::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: var(--line-strong); }
-  /* Bottom tabs with room to breathe */
-  .tabbar { --tabh: 56px; padding: 7px 10px calc(8px + env(safe-area-inset-bottom, 0px)); }
-  .tabbar a { gap: 5px; font-size: .82rem; } .tabbar a svg { width: 25px; height: 25px; }
-  .tabbar a.active::after { top: -7px; }
-  .content { padding-bottom: calc(var(--tabbar) + 60px + env(safe-area-inset-bottom, 0px)); }
 }
 /* The formatting bar: roomier, and a sideways swipe on it only ever moves the bar */
 .fmtbar { touch-action: pan-x; overscroll-behavior: contain; }
