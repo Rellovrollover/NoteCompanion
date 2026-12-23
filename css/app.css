@@ -1599,3 +1599,11 @@ body.fullpage .inkbar { bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
 body.typing-note .tabbar { visibility: hidden; }
 /* iPhones zoom the page in when a box with text under 16px is tapped */
 @media (pointer: coarse) { #content input:not([type=checkbox]):not([type=radio]):not(#page-title), #content select, #content textarea:not(#page-title) { font-size: max(16px, 1rem); } }
+.fmt-clip { display: flex; gap: 2px; flex: none; border-right: 1px solid var(--line); padding-right: 4px; margin-right: 2px; }
+.fmt-clip[hidden] { display: none; }
+.fmtbar .fmt-clip button { font-size: .98rem; font-weight: 600; padding: 0 10px; color: var(--accent); }
+.editor-host { position: relative; }
+.note-peek { position: absolute; left: 0; right: 0; top: 39px; padding: 0; color: var(--fg); z-index: 1; pointer-events: none; }
+.editor-host:has(> .note-peek) { min-height: 70vh; }
+.editor-host:has(> .note-peek) > textarea, .editor-host:has(> .note-peek) > .tox-tinymce { visibility: hidden; }
+body.typing-note .toast { bottom: auto; top: calc(var(--dock-y, 100vh) - 120px); }

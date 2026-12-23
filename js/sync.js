@@ -1,5 +1,5 @@
 // Sync engine: OneDrive folder <-> local IndexedDB. Last write wins by `updated`;
-// a losing local edit is kept as a conflict copy rather than lost.
+// a page edited on two devices is merged (js/merge.js), with both originals kept in its History.
 (function () {
   const { db, meta, deviceName, notebooks, sections, pages, assets } = window.NCDB;
   const G = window.NCGraph;
@@ -16,12 +16,12 @@
     emit();
   }
 
-  const strip = (rec) => { const r = Object.assign({}, rec); delete r.dirty; delete r.etag; delete r.blob; delete r.downloaded; delete r.synced; return r; };
+  const strip = (rec) => { const r = Object.assign({}, rec); delete r.dirty; delete r.etag; delete r.blob; delete r.downloaded; delete r.synced; delete r.base; return r; };
   // What someone would mind losing from a page: its text, ink and PDF marks.
   const content = (r) => JSON.stringify([r.html || r.md || '', r.ink || null, r.annots || null]);
   // `synced` (this device only) is the `updated` time of the copy OneDrive last had that this device also had. If OneDrive's
   // copy has moved on from it, another device edited the page; if it hasn't, a new etag is just housekeeping.
-  const pulledFns = new Set(); let beforePull = async () => {}; let pulledIds = [];
+  const pulledFns = new Set(); let beforePull = async () => {}; let pulledIds = [], onMerged = () => {};
   async function keepCopy(rec, who) {
     await pages.create(Object.assign({}, strip(rec), { id: window.NCDB.uuid(), pinned: 0, title: (rec.title || 'Untitled') + ' (conflict copy, ' + who + ')', created: Date.now() }));
   }
@@ -51,21 +51,34 @@
     if (!rec || !rec.id) return;
     const theirs = Object.assign({}, rec, { etag: item.eTag, dirty: 0, synced: rec.updated || 0 });
     // Compared and stored in one step, so something typed while it was downloading can't slip in between.
-    let lost = null, who = '';
+    let lost = null, who = '', merged = null, both = null;
     await db.transaction('rw', table, async () => {
       const local = await table.get(rec.id);
       if (!local || !local.dirty) { await table.put(theirs); if (local && sub === 'pages') pulledIds.push(rec.id); return; }
       const moved = local.synced == null || rec.updated !== local.synced;
-      const differ = sub === 'pages' && moved && local.kind !== 'app' && content(local) !== content(rec);
-      if ((rec.updated || 0) > (local.updated || 0)) {
-        if (differ && !local.deleted) { lost = local; who = 'mine'; }
-        await table.put(theirs); if (sub === 'pages') pulledIds.push(rec.id);
-      } else {
-        // Ours is newer and goes up next; keep theirs beside it if it holds an edit we never saw.
-        if (differ && !rec.deleted) { lost = rec; who = 'theirs'; }
-        await table.update(rec.id, { etag: item.eTag, synced: rec.updated || 0 });
+      const newer = (rec.updated || 0) > (local.updated || 0);
+      if (sub === 'pages' && moved && (local.base || content(local) !== content(rec))) {
+        const mine = strip(local), base = local.base || null;
+        const edited = (r) => !base || content(r) !== content(base);
+        // Binned on one device: an edit made on the other brings the page back, otherwise it stays binned.
+        if (!!mine.deleted !== !!rec.deleted) {
+          const gone = mine.deleted ? mine : rec, kept = mine.deleted ? rec : mine;
+          const back = base && edited(kept) && !base.deleted ? true : (base ? false : (kept.updated || 0) > (gone.updated || 0));
+          if ((back ? kept : gone) === rec) { await table.put(theirs); pulledIds.push(rec.id); }
+          else await table.update(rec.id, { etag: item.eTag, synced: rec.updated || 0, base: strip(rec) });
+          return;
+        }
+        try {
+          const out = window.NCMerge.page(base, newer ? mine : rec, newer ? rec : mine);
+          if (content(mine) !== content(rec) && edited(mine) && edited(rec)) { merged = rec.id; both = [mine, rec]; }
+          await table.put(Object.assign(out, { id: rec.id, updated: Math.max(Date.now(), (rec.updated || 0) + 1), dirty: 1, etag: item.eTag, synced: rec.updated || 0, base: strip(rec) }));
+          pulledIds.push(rec.id); return;
+        } catch (e) { console.warn('merge failed, keeping both', rec.id, e); merged = both = null; lost = newer ? local : rec; who = newer ? 'mine' : 'theirs'; }
       }
+      if (newer) { await table.put(theirs); if (sub === 'pages') pulledIds.push(rec.id); }
+      else await table.update(rec.id, Object.assign({ etag: item.eTag, synced: rec.updated || 0 }, sub === 'pages' ? { base: strip(rec) } : {}));
     });
+    if (both) { for (const v of both.sort((x, y) => (x.updated || 0) - (y.updated || 0))) await window.NCDB.versions.add(v); onMerged(rec.title || 'Untitled'); }
     if (lost) await keepCopy(lost, who === 'mine' ? await deviceName() : 'other device');
   }
 
@@ -122,7 +135,7 @@
   // ---- Snapshot pack: every live record in one compressed file, plus the change-position it was taken at ----
   const PACK_SUB = 'snapshot', PACK_GZ = 'pack.json.gz', PACK_JSON = 'pack.json', PACK_MIN_GAP = 20 * 60 * 1000;
   const PHONE = /iPhone|iPad|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const packRec = (r) => { const o = Object.assign({}, r); delete o.dirty; delete o.blob; delete o.synced; return o; };
+  const packRec = (r) => { const o = Object.assign({}, r); delete o.dirty; delete o.blob; delete o.synced; delete o.base; return o; };
   async function latestChange() {
     let t = 0;
     for (const [, table] of KINDS) { const r = await table.orderBy('updated').last(); if (r && r.updated > t) t = r.updated; }
@@ -268,7 +281,7 @@
         await db.transaction('rw', table, async () => {
           const cur = await table.get(rec.id); if (!cur) return;
           const same = cur.updated === rec.updated; if (!same) queued = true;
-          await table.update(rec.id, { etag: item ? item.eTag : null, synced: rec.updated || 0, dirty: same ? 0 : 1 });
+          await table.update(rec.id, { etag: item ? item.eTag : null, synced: rec.updated || 0, dirty: same ? 0 : 1, ...(sub === 'pages' ? { base: same ? undefined : strip(rec) } : {}) });
         });
         done++; report();
       } catch (e) { console.warn('push failed', sub, rec.id, e); firstErr = e; }
@@ -453,5 +466,5 @@
   }
 
   async function resetDelta() { await meta.set('deltaLink', null); }
-  window.NCSync = { onPulled: (fn) => pulledFns.add(fn), onBeforePull: (fn) => { beforePull = fn; }, init, run, schedule, resetDelta, purgeDeleted, fetchAsset, buildPack, reuploadAll, onChange: (fn) => listeners.add(fn), status: () => Object.assign({}, status) };
+  window.NCSync = { onMerged: (fn) => { onMerged = fn; }, onPulled: (fn) => pulledFns.add(fn), onBeforePull: (fn) => { beforePull = fn; }, init, run, schedule, resetDelta, purgeDeleted, fetchAsset, buildPack, reuploadAll, onChange: (fn) => listeners.add(fn), status: () => Object.assign({}, status) };
 })();

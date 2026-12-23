@@ -99,7 +99,29 @@
     }
   };
 
+  // The first edit since a page last matched OneDrive keeps that matching version beside it as `base` (this device only),
+  // so if another device edited the page too, sync can tell who changed what and merge them (js/merge.js).
+  const edit = (id, patch) => db.transaction('rw', db.pages, async () => {
+    const cur = await db.pages.get(id); if (!cur) return;
+    const next = stamp(Object.assign({}, patch));
+    if (!cur.dirty && cur.etag) { const b = Object.assign({}, cur); delete b.base; delete b.dirty; delete b.etag; delete b.synced; next.base = b; }
+    await db.pages.update(id, next);
+  });
+  // Every live page without its (heavy) text, kept in memory between screens: enough for counts, lists and app tiles.
+  // Dexie's hooks drop it whenever any page changes; `forgetLite` is for changes made in another window.
+  const HEAVY = ['html', 'md', 'ink', 'annots', 'base', 'thumb'];
+  let lite = null, liteTurn = 0;
+  const forgetLite = () => { lite = null; liteTurn++; };
+  for (const h of ['creating', 'updating', 'deleting']) db.pages.hook(h, forgetLite);
+  const readLite = () => {
+    if (lite) return lite;
+    const turn = liteTurn, out = [];
+    const job = db.pages.where('deleted').equals(0).each((p) => { if (p.kind === 'app') { out.push(p); return; } const q = {}; for (const k in p) if (!HEAVY.includes(k)) q[k] = p[k]; out.push(q); }).then(() => { if (turn !== liteTurn) lite = null; return out; });
+    lite = job; job.catch(() => { lite = null; });
+    return job;
+  };
   const pages = {
+    lite: async () => (await readLite()).slice(), forgetLite,
     get: (id) => db.pages.get(id),
     inbox: () => db.pages.where('inbox').equals(1).and((p) => !p.deleted).reverse().sortBy('updated'),
     forSection: (sectionId) => db.pages.where('sectionId').equals(sectionId).and((p) => !p.deleted).sortBy('title'),
@@ -113,11 +135,11 @@
       }, fields);
       await db.pages.put(stamp(rec)); return rec;
     },
-    async update(id, patch) { await db.pages.update(id, stamp(Object.assign({}, patch))); },
+    async update(id, patch) { await edit(id, patch); },
     async remove(id) {
       const p = await db.pages.get(id);
       if (p && p.assetId) await assets.remove(p.assetId);
-      await db.pages.update(id, stamp({ deleted: 1 }));
+      await edit(id, { deleted: 1 });
     },
     async tags() {
       const all = await pages.live(); const set = new Map();

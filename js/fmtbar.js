@@ -25,7 +25,20 @@
     const near = (sel) => ed.dom.getParent(ed.selection.getNode(), sel);
     const heading = () => { const now = near('h1,h2,h3'); const next = !now ? 'h2' : now.nodeName === 'H2' ? 'h3' : 'p'; ed.execCommand('FormatBlock', false, next); };
     const paintText = (name, colour) => { const same = ed.formatter.match(name, { value: colour }); ed.execCommand(same ? 'mceRemoveTextcolor' : 'mceApplyTextcolor', name, same ? undefined : colour); };
-    row.append(
+    // Cut / Copy / Paste lead the bar whenever text is selected (Apple's own bubble works as usual too).
+    const clip = document.createElement('div'); clip.className = 'fmt-clip'; clip.hidden = true;
+    const act = (name) => () => { ed.focus(); let ok = false; try { ok = ed.getDoc().execCommand(name); } catch (e) { /* not allowed */ } if (ok) { if (name === 'cut') { ed.undoManager.add(); ed.dispatch('input'); } opts.toast(name === 'cut' ? 'Cut' : 'Copied'); } else opts.toast('Couldn\u2019t ' + name + ' \u2014 hold the text and use the phone\u2019s menu'); };
+    const paste = async () => {
+      const bm = ed.selection.getBookmark(2, true); let html = '', text = '';
+      try {
+        const items = await navigator.clipboard.read();
+        for (const it of items) { if (it.types.includes('text/html')) html = await (await it.getType('text/html')).text(); if (it.types.includes('text/plain')) text = await (await it.getType('text/plain')).text(); }
+      } catch (e) { return; } // you said no to Apple's Paste prompt
+      if (ed.removed || (!html && !text)) return;
+      ed.focus(); ed.selection.moveToBookmark(bm); ed.execCommand('mceInsertClipboardContent', false, html ? { html } : { text });
+    };
+    clip.append(btn('Cut', 'Cut', act('cut')), btn('Copy', 'Copy', act('copy')), btn('Paste', 'Paste', paste));
+    row.append(clip,
       btn('Bold', '<b>B</b>', cmd('Bold'), fmt('bold')), btn('Italic', '<i>I</i>', cmd('Italic'), fmt('italic')), btn('Underline', '<u>U</u>', cmd('Underline'), fmt('underline')),
       btn('Highlight', '<span class="fmt-hl">A</span>', () => paintText('hilitecolor', '#fff2a8')), btn('Red text', '<span class="fmt-red">A</span>', () => paintText('forecolor', '#c0392b')),
       btn('Heading', '<b class="fmt-h">H</b>', heading, () => !!near('h1,h2,h3')),
@@ -40,7 +53,7 @@
     bar.addEventListener('mousedown', (e) => e.preventDefault());
     bar.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') e.preventDefault(); });
     document.body.append(bar);
-    let raf = 0; const paint = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (bar.hidden || ed.removed) return; for (const [b, on] of watched) { let v = false; try { v = on(); } catch (e) { /* mid-edit */ } b.classList.toggle('on', v); } }); };
+    let raf = 0; const paint = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (bar.hidden || ed.removed) return; const some = !ed.selection.isCollapsed(); if (clip.hidden === some) { clip.hidden = !some; if (some) row.scrollLeft = 0; } for (const [b, on] of watched) { let v = false; try { v = on(); } catch (e) { /* mid-edit */ } b.classList.toggle('on', v); } }); };
     let gone = 0;
     const show = () => { clearTimeout(gone); opts.place(); if (bar.hidden) { bar.hidden = false; document.body.classList.add('typing-note'); } paint(); };
     const hide = () => { clearTimeout(gone); gone = setTimeout(() => { bar.hidden = true; document.body.classList.remove('typing-note'); }, 120); };

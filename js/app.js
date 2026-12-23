@@ -105,6 +105,8 @@
   const htmlOf = (p) => (p.html != null && p.html !== '') ? p.html : (p.md ? (window.marked ? marked.parse(p.md) : textToHtml(p.md)) : '');
   // Lines and paragraphs keep a break between them (a plain textContent would run "HR" and "Then" into "HRThen").
   const BLOCK_END = /<br\s*\/?>|<\/(p|div|li|h[1-6]|tr|td|th|blockquote|pre)>/gi;
+  // Rough plain text, for looking through every note: many times quicker than building each one as a page.
+  const plain = (p) => String(p.html || p.md || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
   const linesOf = (html) => { const d = document.createElement('div'); d.innerHTML = String(html || '').replace(BLOCK_END, (m) => (/^<br/i.test(m) ? '\n' : m + '\n')); return (d.textContent || '').split('\n').map((l) => l.replace(/[ \t\u00a0]+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim(); };
   const textOf = (p) => { const d = document.createElement('div'); d.innerHTML = htmlOf(p).replace(BLOCK_END, '$& '); const props = (p.props || []).map((x) => x.k + ' ' + x.v).join(' '); return ((d.textContent || '') + ' ' + props + ' ' + (p.kind === 'pdf' ? (p.pdfText || '') : '')).replace(/\s+/g, ' ').trim(); };
   const wordCount = (html) => { const d = document.createElement('div'); d.innerHTML = html || ''; return ((d.textContent || '').match(/\S+/g) || []).length; };
@@ -404,7 +406,14 @@
     if (window.NCGCal) { const cal = el('div', {}); view.append(cal); NCGCal.strip(cal).catch(() => {}); }
     const appsBox = await inboxApps(); if (appsBox) view.append(appsBox);
     view.append(composer);
-    state.suggestIndex = await buildSuggestIndex();
+    if (!state.suggestAt || Date.now() - state.suggestAt > 5 * 60000) { // reads every note, so it's done once the Inbox is on screen
+      const first = !state.suggestIndex; state.suggestAt = Date.now();
+      setTimeout(async () => {
+        if (state.view !== 'inbox') { state.suggestAt = 0; return; }
+        state.suggestIndex = await buildSuggestIndex();
+        if (first && state.view === 'inbox' && list.length && document.activeElement !== ta) { const y = window.scrollY; await renderInbox(); window.scrollTo(0, y); }
+      }, 700);
+    }
     const cards = el('div', { class: 'cards' });
     for (const p of list) cards.append(inboxCard(p));
     view.append(cards);
@@ -421,14 +430,17 @@
     const secs = (await window.NCDB.db.sections.where('deleted').equals(0).toArray()).filter((sc) => nbById.has(sc.notebookId));
     const live = (await pages.live()).filter((q) => !q.inbox && q.sectionId);
     const idx = [];
+    const bySec = new Map(); for (const q of live) { if (!bySec.has(q.sectionId)) bySec.set(q.sectionId, []); bySec.get(q.sectionId).push(q); }
+    let spent = performance.now();
     for (const sc of secs) {
+      if (performance.now() - spent > 12) { await new Promise((r) => setTimeout(r, 0)); spent = performance.now(); }
       const nb = nbById.get(sc.notebookId);
       const strong = new Set(tokens(sc.name + ' ' + nb.name));
       const weak = new Map();
-      for (const q of live) if (q.sectionId === sc.id) {
+      for (const q of bySec.get(sc.id) || []) {
         for (const w of tokens(q.title)) strong.add(w);
         for (const w of (q.tags || [])) strong.add(w.toLowerCase());
-        for (const w of tokens(textOf(q).slice(0, 3000))) weak.set(w, (weak.get(w) || 0) + 1);
+        for (const w of tokens(plain(q).slice(0, 3000))) weak.set(w, (weak.get(w) || 0) + 1);
       }
       idx.push({ sc, nb, strong, weak, boost: nb.current ? 1.5 : 0 });
     }
@@ -646,7 +658,7 @@
     const nbs = await sortedNotebooks();
     const cur = await currentNotebook(nbs);
     if (!cur) { wrap.append(el('div', { class: 'empty' }, 'No notebooks yet. Create one below, or file a capture.')); return wrap; }
-    const livePages = await pages.live();
+    const livePages = await pages.lite();
     const pagesBySec = new Map();
     for (const q of livePages) if (q.sectionId) pagesBySec.set(q.sectionId, (pagesBySec.get(q.sectionId) || 0) + 1);
     for (const [i, nb] of nbs.entries()) {
@@ -741,9 +753,9 @@
   let treeTimer = null;
   const refreshTreeSoon = () => { clearTimeout(treeTimer); treeTimer = setTimeout(refreshTree, 30); };
   async function refreshTree() {
-    drawRecent();
-    const tree = await buildTree();
-    $('#tree').replaceChildren(...tree.children);
+    // On a phone the list is behind the menu button: draw it when that's opened, not on every move between screens.
+    if (isNarrow() && !$('#sidebar').classList.contains('open')) state.treeStale = true;
+    else { state.treeStale = false; drawRecent(); const tree = await buildTree(); $('#tree').replaceChildren(...tree.children); }
     if (state.view === 'notes') renderNotes();
     // The section tabs above a note: only swapped when something in them changed, keeping their sideways scroll.
     const tabs = $('.sectabs'); if (tabs && tabs.dataset.nb) {
@@ -824,7 +836,7 @@
     const view = el('div', { class: 'view' });
     const nbs = await sortedNotebooks(); const archived = await notebooks.archived();
     const allSecs = await window.NCDB.db.sections.where('deleted').equals(0).toArray();
-    const livePages = await pages.live();
+    const livePages = await pages.lite();
     view.append(el('div', { class: 'view-head' }, el('h1', {}, 'Notebooks'), el('div', { class: 'toolrow' },
       el('a', { class: 'btn small', href: '#apps' }, 'Apps'),
       el('button', { class: 'btn small primary', type: 'button', onclick: async () => { const n = await ask('New notebook', 'Notebook name'); if (n) { const nb = await notebooks.create(n); await sections.create(nb.id, 'General'); setNotebook(nb.id); onChanged(); go('#nb/' + nb.id); } } }, '+ Notebook'))));
@@ -843,7 +855,7 @@
       for (const nb of archived) al.append(el('a', { href: '#nb/' + nb.id }, el('span', {}, nb.name), el('button', { class: 'more', type: 'button', 'aria-label': 'Notebook options', onclick: (e) => { e.preventDefault(); e.stopPropagation(); notebookMenu(nb); } })));
       view.append(al);
     }
-    const recent = (await pages.recent(12)).filter((q) => q.kind !== 'app').slice(0, 8);
+    const recent = (await pages.lite()).sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 12).filter((q) => q.kind !== 'app').slice(0, 8);
     if (recent.length) {
       view.append(el('h2', { style: 'font-size:1.05rem' }, 'Recent'));
       const pl = el('div', { class: 'pagelist' });
@@ -901,7 +913,7 @@
     view.append(el('div', { class: 'view-head' }, el('h1', {}, nb.name), el('div', { class: 'toolrow' },
       el('button', { class: 'btn small', type: 'button', onclick: () => notebookMenu(nb) }, 'Options'))));
     const secs = await sections.forNotebook(nb.id);
-    const livePages = (await pages.live()).filter((q) => q.notebookId === nb.id);
+    const livePages = (await pages.lite()).filter((q) => q.notebookId === nb.id);
     const grid = el('div', { class: 'secgrid' });
     let ci = 0;
     for (const g of groupsOf(secs, nb)) {
@@ -1102,11 +1114,11 @@
     { title: 'Portfolio Log', url: '', desc: 'Portfolio evidence and teaching hours (now inside the app)' }
   ];
   async function appPages() {
-    let apps = (await pages.live()).filter((q) => q.kind === 'app');
+    let apps = (await pages.lite()).filter((q) => q.kind === 'app');
     if (!apps.length && !(await meta.get('appsSeeded'))) {
       for (const a of SEED_APPS) await pages.create({ kind: 'app', inbox: 0, title: a.title, url: a.url, html: '<p>' + esc(a.desc) + '</p>' });
       await meta.set('appsSeeded', true); S.schedule();
-      apps = (await pages.live()).filter((q) => q.kind === 'app');
+      apps = (await pages.lite()).filter((q) => q.kind === 'app');
     }
     // Tiles that have become built-in views take over their old link tiles by name.
     const builtin = [[/^gp guide/i, 'guide', 'Quick reference for GP: referrals, bloods, imaging, prescribing, contacts — a view over the GP Guide notebook.'], [/shopping list/i, 'shop', 'A view over the "Shopping list" page in your notebook.'], [/trials/i, 'tp', 'A view over the Trials & Pearls notebook.'], [/portfolio/i, 'portfolio', 'Portfolio evidence and teaching hours — a view over the Portfolio notebook.'], [/logbook/i, 'logbook', 'Your own procedure and experience log — a view over the Logbook notebook.'], [/famus|scan log/i, 'famus', 'FAMUS thoracic scan log — the v1.9 reporting sheet, kept as one table note.'], [/brick locator/i, 'bricks', 'Where each LEGO part lives — orange drawers and the Helmer — plus a 3D viewer for Stud.io models.']];
@@ -1185,7 +1197,7 @@
   async function toggleInboxPin(a) {
     if (a.inboxPin > 0) { await pages.update(a.id, { inboxPin: 0 }); }
     else {
-      const on = (await pages.live()).filter((q) => q.kind === 'app' && q.inboxPin > 0);
+      const on = (await pages.lite()).filter((q) => q.kind === 'app' && q.inboxPin > 0);
       if (on.length >= 4) { toast('The Inbox shows 4 apps — take one off first'); return; }
       await pages.update(a.id, { inboxPin: Math.max(0, ...on.map((q) => q.inboxPin)) + 1 });
     }
@@ -1214,7 +1226,7 @@
     return text;
   }
   async function inboxApps() {
-    const apps = (await pages.live()).filter((q) => q.kind === 'app' && q.inboxPin > 0).sort((a, b) => a.inboxPin - b.inboxPin).slice(0, 4);
+    const apps = (await pages.lite()).filter((q) => q.kind === 'app' && q.inboxPin > 0).sort((a, b) => a.inboxPin - b.inboxPin).slice(0, 4);
     if (!apps.length) return null;
     const route = { guide: '#guide', shift: '#shift', shop: '#shop', tp: '#tp', portfolio: '#portfolio', logbook: '#logbook', famus: '#famus', organiser: '#organiser', workout: '#workout', bricks: '#bricks' };
     const box = el('div', { class: 'inbox-apps' });
@@ -1286,9 +1298,9 @@
     view.append(host);
     content.replaceChildren(view); syncNav();
     // Make sure the hub tile exists and is the built-in kind (it takes over the old HTML-app tile of the same name).
-    let tile = (await pages.live()).find((q) => q.kind === 'app' && q.app === 'shop');
+    let tile = (await pages.lite()).find((q) => q.kind === 'app' && q.app === 'shop');
     if (!tile) {
-      const old = (await pages.live()).find((q) => q.kind === 'app' && /shopping list/i.test(q.title || ''));
+      const old = (await pages.lite()).find((q) => q.kind === 'app' && /shopping list/i.test(q.title || ''));
       if (old) { await pages.update(old.id, { app: 'shop', url: '', assetId: null, embed: 0, html: '<p>A view over the "Shopping list" page in your notebook.</p>' }); tile = await pages.get(old.id); }
       else tile = await pages.create({ kind: 'app', inbox: 0, title: 'Shopping List Manager', app: 'shop', url: '', html: '<p>A view over the "Shopping list" page in your notebook.</p>' });
       onChanged();
@@ -1305,9 +1317,9 @@
     const host = el('div', {});
     view.append(host);
     content.replaceChildren(view); syncNav();
-    let tile = (await pages.live()).find((q) => q.kind === 'app' && q.app === 'tp');
+    let tile = (await pages.lite()).find((q) => q.kind === 'app' && q.app === 'tp');
     if (!tile) {
-      const old = (await pages.live()).find((q) => q.kind === 'app' && /trials/i.test(q.title || ''));
+      const old = (await pages.lite()).find((q) => q.kind === 'app' && /trials/i.test(q.title || ''));
       if (old) await pages.update(old.id, { app: 'tp', url: '', assetId: null, embed: 0, html: '<p>A view over the Trials & Pearls notebook.</p>' });
       else await pages.create({ kind: 'app', inbox: 0, title: 'Trials & Pearls', app: 'tp', url: '', html: '<p>A view over the Trials & Pearls notebook.</p>' });
       onChanged();
@@ -1324,9 +1336,9 @@
     const host = el('div', {});
     view.append(host);
     content.replaceChildren(view); syncNav();
-    let tile = (await pages.live()).find((q) => q.kind === 'app' && q.app === 'portfolio');
+    let tile = (await pages.lite()).find((q) => q.kind === 'app' && q.app === 'portfolio');
     if (!tile) {
-      const old = (await pages.live()).find((q) => q.kind === 'app' && /portfolio/i.test(q.title || ''));
+      const old = (await pages.lite()).find((q) => q.kind === 'app' && /portfolio/i.test(q.title || ''));
       if (old) await pages.update(old.id, { app: 'portfolio', url: '', assetId: null, embed: 0, html: '<p>A view over the Portfolio notebook.</p>' });
       else await pages.create({ kind: 'app', inbox: 0, title: 'Portfolio Log', app: 'portfolio', url: '', html: '<p>A view over the Portfolio notebook.</p>' });
       onChanged();
@@ -1343,7 +1355,7 @@
     const host = el('div', {});
     view.append(host);
     content.replaceChildren(view); syncNav();
-    if (!(await pages.live()).some((q) => q.kind === 'app' && q.app === 'guide')) { await pages.create({ kind: 'app', inbox: 0, title: 'GP Guide', app: 'guide', url: '', html: '<p>Quick reference for GP: referrals, bloods, imaging, prescribing, contacts \u2014 a view over the GP Guide notebook.</p>' }); onChanged(); }
+    if (!(await pages.lite()).some((q) => q.kind === 'app' && q.app === 'guide')) { await pages.create({ kind: 'app', inbox: 0, title: 'GP Guide', app: 'guide', url: '', html: '<p>Quick reference for GP: referrals, bloods, imaging, prescribing, contacts \u2014 a view over the GP Guide notebook.</p>' }); onChanged(); }
     if (!window.NCGuide) { host.append(el('p', { class: 'sub' }, 'Not loaded.')); return; }
     await NCGuide.render(host, { toast, sheet, confirm, ask, menu, go, changed: onChanged });
   }
@@ -1356,7 +1368,7 @@
     const host = el('div', {});
     view.append(host);
     content.replaceChildren(view); syncNav();
-    let tile = (await pages.live()).find((q) => q.kind === 'app' && q.app === 'logbook');
+    let tile = (await pages.lite()).find((q) => q.kind === 'app' && q.app === 'logbook');
     if (!tile) { await pages.create({ kind: 'app', inbox: 0, title: 'Logbook', app: 'logbook', url: '', html: '<p>Your own procedure and experience log — a view over the Logbook notebook.</p>' }); onChanged(); }
     if (!window.NCLogbook) { host.append(el('p', { class: 'sub' }, 'Not loaded.')); return; }
     await NCLogbook.render(host, { toast, sheet, confirm, ask, menu, go, changed: onChanged });
@@ -1373,7 +1385,7 @@
     content.replaceChildren(view); syncNav();
     if (!window.NCWorkout) { host.append(el('p', { class: 'sub' }, 'Not loaded.')); return; }
     const W = window.NCWorkout;
-    let tile = (await pages.live()).find((q) => q.kind === 'app' && q.app === 'workout');
+    let tile = (await pages.lite()).find((q) => q.kind === 'app' && q.app === 'workout');
     if (!tile) { tile = await pages.create({ kind: 'app', inbox: 0, title: 'Workout', app: 'workout', url: '', html: '<p>Log your gym sessions into your Workout notes.</p>' }); onChanged(); }
     const notes = (await pages.live()).filter((q) => (!q.kind || q.kind === 'text' || q.kind === 'note') && W.isWorkout(q));
     if (!notes.length) { host.append(el('p', { class: 'sub' }, 'No workout notes found yet — a note with "Workout" in its title and a table with a Reps/Sets column shows up here.')); return; }
@@ -1445,7 +1457,7 @@
     view.append(el('div', { class: 'view-head' }, el('h1', {}, 'Bricks'), headSlot, el('div', { class: 'toolrow' }, el('a', { class: 'btn small', href: '#apps' }, 'Apps'))), host);
     content.replaceChildren(view); syncNav();
     if (!window.NCBricks) { host.append(el('p', { class: 'sub' }, 'Not loaded.')); return; }
-    let tile = (await pages.live()).find((q) => q.kind === 'app' && q.app === 'bricks');
+    let tile = (await pages.lite()).find((q) => q.kind === 'app' && q.app === 'bricks');
     if (!tile) { tile = await pages.create({ kind: 'app', inbox: 0, title: 'Bricks', app: 'bricks', url: '', html: '<p>Where each LEGO part lives — orange drawers and the Helmer — plus a 3D viewer for Stud.io models.</p>' }); onChanged(); }
     try { await NCBricks.load(tile.bk); } catch (err) { host.append(el('p', { class: 'sub' }, err.message)); return; }
     const save = async (bk) => { tile = Object.assign({}, tile, { bk }); await pages.update(tile.id, { bk }); onChanged(); liveCache.delete(tile.id); };
@@ -1460,7 +1472,7 @@
     const host = el('div', {});
     view.append(host);
     content.replaceChildren(view); syncNav();
-    let tile = (await pages.live()).find((q) => q.kind === 'app' && q.app === 'organiser');
+    let tile = (await pages.lite()).find((q) => q.kind === 'app' && q.app === 'organiser');
     if (!tile) { tile = await pages.create({ kind: 'app', inbox: 0, title: 'Organiser', app: 'organiser', url: '', html: '<p>Your everyday to-do list, across everything — a view over the "Organiser" note.</p>' }); onChanged(); }
     let page = tile.pageRef ? await pages.get(tile.pageRef) : null;
     if (!page || page.deleted) page = (await pages.live()).find((q) => q.ptype === 'todo' && q.title === 'Organiser') || null;
@@ -1486,7 +1498,7 @@
     const host = el('div', {});
     view.append(host);
     content.replaceChildren(view); syncNav();
-    if (!(await pages.live()).some((q) => q.kind === 'app' && q.app === 'famus')) { await pages.create({ kind: 'app', inbox: 0, title: 'FAMUS scan log', app: 'famus', url: '', html: '<p>FAMUS thoracic scan log — the v1.9 reporting sheet, kept as one table note.</p>' }); onChanged(); }
+    if (!(await pages.lite()).some((q) => q.kind === 'app' && q.app === 'famus')) { await pages.create({ kind: 'app', inbox: 0, title: 'FAMUS scan log', app: 'famus', url: '', html: '<p>FAMUS thoracic scan log — the v1.9 reporting sheet, kept as one table note.</p>' }); onChanged(); }
     if (!window.NCFamus) { host.append(el('p', { class: 'sub' }, 'Not loaded.')); return; }
     await NCFamus.render(host, { toast, sheet, confirm, ask, menu, go, changed: onChanged });
   }
@@ -1527,6 +1539,7 @@
     clearTimeout(state.saveTimer);
     const ps = state.pendingSave; if (!ps) return Promise.resolve();
     state.pendingSave = null;
+    if (ps.patch.html != null) state.stored = ps.patch.html;
     return pages.update(ps.id, ps.patch).then(() => { if (!PANE) S.schedule(); });
   }
   function destroyEditor() {
@@ -2014,13 +2027,22 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
     syncNav();
     renderBacklinks(p, back);
 
-    const initial = htmlOf(p);
+    const initial = htmlOf(p); state.stored = initial;
+    // The text shows at once, laid out as the editor will have it, while the editor itself loads behind.
+    let peek = null;
+    if (initial && isNarrow() && !p.size) { try { // A4 / A5 sheets are scaled by the editor, so those wait for it
+      peek = el('div', { class: 'note-peek', 'aria-hidden': 'true' }); const sh = peek.attachShadow({ mode: 'open' });
+      const css = document.createElement('style'); css.textContent = EDITOR_CSS.replace(/\bhtml\b/g, '.h').replace(/\bbody\b/g, '.b').replace(/:root\b/g, ':host');
+      const b = el('div', { class: 'b mce-content-body', style: 'padding-left:14px;padding-right:14px;margin-left:0;margin-right:0;max-width:none;color:inherit' }); b.innerHTML = initial; b.querySelectorAll('script, iframe, audio, video').forEach((n) => n.remove());
+      sh.append(css, b); host.append(peek);
+    } catch (e) { peek = null; } }
     const dark = isDark();
     const focusNew = state.focusNew; state.focusNew = false;
     const editors = await tinymce.init({
       target: ta, base_url: new URL('vendor/tinymce', C.redirectUri).href, suffix: '.min', license_key: 'gpl', promotion: false, branding: false,
       skin: dark ? 'oxide-dark' : 'oxide', content_css: 'default', content_style: EDITOR_CSS,
       plugins: 'lists advlist table link image autolink autoresize searchreplace codesample quickbars accordion',
+      ...(TOUCH ? { contextmenu: false } : {}), // long-press belongs to the phone's own Cut / Copy / Paste
       menubar: false, statusbar: false, toolbar_mode: 'sliding', toolbar_sticky: false,
       toolbar: 'drawpen fullpage | undo redo | blocks | bold italic underline strikethrough | forecolor backcolor | bullist numlist todo | outdent indent | alignleft aligncenter alignright | callout accordion table image link pagelink | fontsize fontfamily | codesample removeformat searchreplace',
       quickbars_selection_toolbar: TOUCH ? false : 'bold italic underline | forecolor backcolor | quicklink maplink',
@@ -2048,7 +2070,7 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
         if (window.NCSymbols) NCSymbols.attachEditor(ed);
         if (window.NCTableKeys) NCTableKeys.attach(ed, () => scheduleSave());
         if (window.NCPhoneKeys) NCPhoneKeys.attach(ed);
-        if (TOUCH && window.NCFmtBar) NCFmtBar.attach(ed, { place: placeDock, todo: (e) => { runSlash(e, 'todo'); } });
+        if (TOUCH && window.NCFmtBar) NCFmtBar.attach(ed, { place: placeDock, toast, todo: (e) => { runSlash(e, 'todo'); } });
         // Slash commands
         ed.ui.registry.addAutocompleter('slash', {
           trigger: '/', minChars: 0, columns: 1,
@@ -2092,6 +2114,7 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
           ensureAssets(p, (aid) => { try { for (const img of ed.getDoc().querySelectorAll('img[src*="asset/' + aid + '"]')) img.src = img.src.split('?')[0] + '?v=' + Date.now(); } catch (e) { /* editor gone */ } }); });
       }
     });
+    if (peek) peek.remove();
     if (late()) { for (const x of editors || []) { try { x.remove(); } catch (e) { /* its note has already gone */ } } return; }
     state.editor = editors && editors[0];
     if (!state.editor) return;
@@ -2142,12 +2165,16 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
       if (state.pageId !== id || !state.editor) return;
       const fresh = await pages.get(id); if (!fresh || state.pageId !== id || !state.editor) return;
       if (fresh.deleted) return;
-      if (state.readNow || state.pendingSave) { // typed in the last moment: keep that, and put the other version beside it
-        await pages.create(Object.assign({}, fresh, { id: window.NCDB.uuid(), etag: null, synced: undefined, pinned: 0, title: (fresh.title || 'Untitled') + ' (conflict copy, other device)' }));
-        toast('This note also changed on another device — its version is kept as a copy'); return;
-      }
+      // Something typed in the last moment, not stored yet: merge it with what arrived.
+      if (state.readNow || state.pendingSave) {
+        const was = state.stored, mine = state.editor.getContent();
+        const held = Object.assign({}, state.pendingSave && state.pendingSave.id === id ? state.pendingSave.patch : {});
+        fresh.html = window.NCMerge.html(was == null ? null : was, htmlOf(fresh), mine); held.html = fresh.html; held.md = '';
+        clearTimeout(state.readTimer); state.readNow = null; state.stored = null;
+        Object.assign(fresh, held); setTimeout(() => { if (state.pageId === id) queueSave(held); }, 0);
+      } else state.stored = htmlOf(fresh);
       const ed = state.editor, inkMoved = JSON.stringify(fresh.ink || null) !== JSON.stringify(p.ink || null);
-      const was = htmlOf(p); Object.assign(p, fresh);
+      const was = ed.getContent(); Object.assign(p, fresh);
       const t = $('#page-title'); if (t && t !== document.activeElement && t.value !== (p.title || '')) t.value = p.title || '';
       if (inkMoved && !ed.hasFocus()) { renderPage(id); return; }
       if (htmlOf(p) === was) return;
@@ -2175,7 +2202,7 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
       // Keep anything still waiting for this page (a title typed just before the text) in the same save.
       if (state.pendingSave && state.pendingSave.id === p.id) patch = Object.assign({}, state.pendingSave.patch, patch);
       state.pendingSave = { id: p.id, patch };
-      state.saveTimer = setTimeout(async () => { state.pendingSave = null; await pages.update(p.id, patch); const u = $('#page-updated'); if (u) u.textContent = 'Edited ' + fmtDate(Date.now()); if (!PANE) S.schedule(); if ('title' in patch) refreshTree(); announce('changed'); }, 700);
+      state.saveTimer = setTimeout(async () => { state.pendingSave = null; if (patch.html != null) state.stored = patch.html; await pages.update(p.id, patch); const u = $('#page-updated'); if (u) u.textContent = 'Edited ' + fmtDate(Date.now()); if (!PANE) S.schedule(); if ('title' in patch) refreshTree(); announce('changed'); }, 700);
     }
   }
   function pageMenu(p) {
@@ -2196,6 +2223,15 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
       p.kind === 'pdf' ? { label: 'Export annotated PDF', fn: async () => { try { toast('Preparing PDF…'); const blob = await window.NCPDF.exportAnnotated(p); await deliver(blob, (p.title || 'document') + ' (annotated).pdf'); } catch (e) { toast(e.message); } } } : { label: 'Export as Markdown (.md)', fn: () => exportPage(p, 'md') },
       p.kind === 'pdf' ? { label: 'Export original PDF', fn: async () => { const a = await assets.get(p.assetId); if (a && a.blob) await deliver(a.blob, (p.title || 'document') + '.pdf'); else toast('PDF not on this device'); } } : { label: 'Export as Word (.doc)', fn: () => exportPage(p, 'doc') },
       p.kind === 'pdf' ? { label: 'Clear all marks', danger: true, fn: async () => { if (await confirm('Remove every pen and highlighter mark from this PDF?', null, 'Clear')) { await pages.update(p.id, { annots: {} }); S.schedule(); renderPage(p.id); } } } : { label: 'Print / Save as PDF', fn: () => printNote(p) },
+      / \(conflict copy, [^)]*\)$/.test(p.title || '') ? { label: 'Merge into the original', fn: async () => {
+        await flushSave(); const c = await pages.get(p.id), name = c.title.replace(/( \(conflict copy, [^)]*\))+$/, '');
+        const o = (await pages.live()).filter((q) => q.id !== c.id && q.title === name).sort((x, y) => (y.sectionId === c.sectionId) - (x.sectionId === c.sectionId))[0];
+        if (!o) { toast('Can\u2019t find a page called \u201c' + name + '\u201d'); return; }
+        await versions.add(o); await versions.add(Object.assign({}, c, { id: o.id }));
+        const [a, b] = (o.updated || 0) < (c.updated || 0) ? [o, c] : [c, o];
+        await pages.update(o.id, { html: window.NCMerge.html(null, htmlOf(a), htmlOf(b)), md: '' });
+        destroyEditor(); await pages.remove(c.id); onChanged(); go('#page/' + o.id); toast('Merged \u2014 both originals are in History');
+      } } : null,
       { label: 'Delete page', danger: true, fn: async () => { if (await confirm('Delete "' + (p.title || 'Untitled') + '"?')) { destroyEditor(); await pages.remove(p.id); onChanged(); go(p.kind === 'app' ? '#apps' : p.inbox ? '#inbox' : '#notes'); } } }
     ], note);
   }
@@ -2223,10 +2259,16 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
   async function renderBacklinks(p, back) {
     back.innerHTML = '';
     const needle = '#page/' + p.id;
-    const all = await pages.live();
-    const linked = all.filter((q) => q.id !== p.id && (q.html || '').includes(needle));
-    const t = (p.title || '').trim().toLowerCase();
-    const mentions = t.length >= 4 ? all.filter((q) => q.id !== p.id && !linked.includes(q) && textOf(q).toLowerCase().includes(t)) : [];
+    // Looks through every note, so wait until this one has settled, go in small steps, and stop if you've moved on.
+    await new Promise((r) => setTimeout(r, 900)); if (!back.isConnected) return;
+    const all = await pages.live(), linked = [], mentions = [];
+    const t = (p.title || '').trim().toLowerCase(); let spent = performance.now();
+    for (const q of all) {
+      if (performance.now() - spent > 10) { await new Promise((r) => setTimeout(r, 0)); if (!back.isConnected) return; spent = performance.now(); }
+      if (q.id === p.id) continue;
+      if ((q.html || '').includes(needle)) linked.push(q); else if (t.length >= 4 && mentions.length < 15 && plain(q).toLowerCase().includes(t)) mentions.push(q);
+    }
+    back.innerHTML = '';
     if (linked.length) { back.append(el('h3', {}, 'Linked from')); for (const q of linked) back.append(el('a', { href: '#page/' + q.id }, q.title || 'Untitled')); }
     if (mentions.length) {
       back.append(el('h3', {}, 'Mentioned in (not linked)'));
@@ -2741,7 +2783,7 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
   const closeMenu = () => { appmenu.hidden = true; };
   $('#btn-menu').addEventListener('click', (e) => {
     e.stopPropagation();
-    if (isNarrow()) { sidebar.classList.toggle('open'); scrim.classList.toggle('open'); return; }
+    if (isNarrow()) { sidebar.classList.toggle('open'); if (sidebar.classList.contains('open') && state.treeStale) refreshTree(); scrim.classList.toggle('open'); return; }
     appmenu.hidden = !appmenu.hidden;
     $('#menu-inbox-count').textContent = $('#inbox-count').textContent;
     $('#menu-sidebar').textContent = document.documentElement.classList.contains('sidebar-collapsed') ? 'Pin sidebar open' : 'Collapse sidebar';
@@ -2784,6 +2826,7 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
   // Keep the two halves in step: the pane tells the main window when it changes something, and vice versa.
   const bus = ('BroadcastChannel' in window) ? new BroadcastChannel('notecompanion') : null;
   if (bus) bus.onmessage = (ev) => {
+    pages.forgetLite();
     const m = ev.data || {};
     if (m.type === 'changed') { refreshTree(); refreshInboxCount(); if (!PANE) S.schedule(); if (state.view === 'inbox') renderInbox(); }
     if (m.type === 'navigated' && !PANE) { state.split = m.hash; $('#panetitle').textContent = m.title || 'Split view'; try { localStorage.setItem('nc-split', m.hash); } catch (e) { /* ignore */ } }
@@ -2856,6 +2899,7 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
   pill.addEventListener('click', () => syncPanelSheet());
   // Another device's edits, just arrived: bring what's on screen up to date, so the next tap or letter isn't saved over them.
   S.onBeforePull(() => flushSave());
+  S.onMerged((t) => toast('Merged edits from two devices: ' + t));
   let stale = false, staleTimer = 0;
   const VIEWS = /^#(shop|organiser|workout|guide|tp|portfolio|logbook|inbox|section|nb)(\/|$)/;
   async function catchUp() {
