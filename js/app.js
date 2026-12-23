@@ -2477,9 +2477,19 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
         el('div', { class: 'actions' }, el('button', { class: 'btn', type: 'button', onclick: () => { close(); state.query = ''; go('#search'); } }, 'Search instead')));
     });
   }
+  // A small tap you can feel. iPhones give web apps no vibration, but flicking one of Apple's own switches makes the
+  // same tick, so a hidden one is flicked. If iOS doesn't allow it at that moment, nothing happens.
+  function tick() {
+    if (navigator.vibrate) { navigator.vibrate(12); return; }
+    try {
+      const l = document.createElement('label'), i = document.createElement('input');
+      i.type = 'checkbox'; i.setAttribute('switch', ''); l.setAttribute('aria-hidden', 'true'); l.style.display = 'none';
+      l.append(i); document.head.append(l); l.click(); l.remove();
+    } catch (e) { /* no tick */ }
+  }
   { const tab = document.querySelector('.tabbar [data-nav="notes"]'); if (tab) {
-    let t = 0, held = false, x = 0, y = 0; const stop = () => clearTimeout(t);
-    tab.addEventListener('touchstart', (e) => { held = false; x = e.touches[0].clientX; y = e.touches[0].clientY; t = setTimeout(() => { held = true; if (navigator.vibrate) navigator.vibrate(10); quickSwitch(); }, 420); }, { passive: true });
+    let t = 0, held = false, x = 0, y = 0; const stop = () => { clearTimeout(t); tab.classList.remove('holding'); };
+    tab.addEventListener('touchstart', (e) => { held = false; tab.classList.add('holding'); x = e.touches[0].clientX; y = e.touches[0].clientY; t = setTimeout(() => { held = true; tab.classList.remove('holding'); tick(); quickSwitch(); }, 420); }, { passive: true });
     tab.addEventListener('touchmove', (e) => { if (Math.hypot(e.touches[0].clientX - x, e.touches[0].clientY - y) > 10) stop(); }, { passive: true });
     tab.addEventListener('touchend', (e) => { stop(); if (held) e.preventDefault(); }); tab.addEventListener('touchcancel', stop);
     tab.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!held) { held = true; stop(); quickSwitch(); } });

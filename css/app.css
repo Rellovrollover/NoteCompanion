@@ -1676,3 +1676,6 @@ body:not(.keys-up) .fmtbar { padding-bottom: env(safe-area-inset-bottom, 0px); }
   body:not(.fullpage) .page-view > .editor-host.snug { margin-top: -32px; margin-left: -14px; width: calc(100% + 28px) !important; }
   body:not(.fullpage) .page-view > .editor-host.snug.inked { width: 100% !important; } /* keeps handwriting over the words it was drawn on */
 }
+/* Holding Notes: the icon presses in, then springs back as the recent notes open */
+.tabbar a svg { transition: transform .18s cubic-bezier(.3,1.6,.5,1); }
+.tabbar a.holding svg { transform: scale(.78); transition: transform .4s ease-out; }
