@@ -838,7 +838,7 @@
     const allSecs = await window.NCDB.db.sections.where('deleted').equals(0).toArray();
     const livePages = await pages.lite();
     view.append(el('div', { class: 'view-head' }, el('h1', {}, 'Notebooks'), el('div', { class: 'toolrow' },
-      el('a', { class: 'btn small', href: '#apps' }, 'Apps'),
+      el('a', { class: 'btn small', href: '#apps' }, 'Apps'), el('a', { class: 'btn small', href: '#bin' }, 'Bin'),
       el('button', { class: 'btn small primary', type: 'button', onclick: async () => { const n = await ask('New notebook', 'Notebook name'); if (n) { const nb = await notebooks.create(n); await sections.create(nb.id, 'General'); setNotebook(nb.id); onChanged(); go('#nb/' + nb.id); } } }, '+ Notebook'))));
     const grid = el('div', { class: 'nbgrid' });
     for (const [i, nb] of nbs.entries()) {
@@ -1905,7 +1905,7 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
     await destroyEditor(); // the last edit is stored before the note is read back
     const p = await pages.get(id);
     if (late()) return;
-    if (!p || p.deleted) { content.replaceChildren(el('div', { class: 'view' }, el('h1', {}, 'Page not found'))); return; }
+    if (!p || p.deleted) { content.replaceChildren(el('div', { class: 'view' }, el('h1', {}, p ? 'This page is in the Bin' : 'Page not found'), p ? el('div', {}, el('button', { class: 'btn primary', type: 'button', onclick: async () => { await pages.restore(id); onChanged(); renderPage(id); } }, 'Restore it')) : '')); return; }
     if (p.kind !== 'app') { notePageOpened(id); drawRecent(); }
     state.view = 'page'; state.pageId = id; state.sectionId = p.sectionId || null;
     const nb = p.notebookId ? await notebooks.get(p.notebookId) : null;
@@ -1976,7 +1976,7 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
 
     const fmtDate = (ms) => ms ? new Date(ms).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
     const dates = el('div', { class: 'pagedates' }, el('span', { title: 'Created' }, 'Created ' + fmtDate(p.created)), el('span', { class: 'dot' }, '·'), el('span', { title: 'Last edited', id: 'page-updated' }, 'Edited ' + fmtDate(p.updated)));
-    view.append(dates);
+    const meta1 = el('div', { class: 'metarow' }, dates); view.append(meta1); // one slim line on a phone
 
     // Properties: small key-value chips under the title.
     const props = el('div', { class: 'props' });
@@ -2012,7 +2012,7 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
         menu('Add to this page', [{ label: '# Tag', fn: addTag }, ...known.map((k) => ({ label: k, fn: () => pick(k) })), { label: 'New property…', accent: true, fn: async () => { const k = await ask('Property name', 'e.g. Date, Rotation, Status'); if (k) pick(k); } }]);
       } }, '+ add'));
     };
-    renderProps(); view.append(props);
+    renderProps(); meta1.append(props);
 
     const host = el('div', { class: 'editor-host' });
     const ta = el('textarea', { id: 'page-editor' });
@@ -2070,7 +2070,7 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
         if (window.NCSymbols) NCSymbols.attachEditor(ed);
         if (window.NCTableKeys) NCTableKeys.attach(ed, () => scheduleSave());
         if (window.NCPhoneKeys) NCPhoneKeys.attach(ed);
-        if (TOUCH && window.NCFmtBar) NCFmtBar.attach(ed, { place: placeDock, toast, todo: (e) => { runSlash(e, 'todo'); } });
+        if (TOUCH && window.NCFmtBar) NCFmtBar.attach(ed, { place: placeDock, toast, compact: () => isNarrow(), todo: (e) => { runSlash(e, 'todo'); } });
         // Slash commands
         ed.ui.registry.addAutocompleter('slash', {
           trigger: '/', minChars: 0, columns: 1,
@@ -2209,7 +2209,7 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
     const html = state.editor && state.pageId === p.id ? state.editor.getContent() : htmlOf(p);
     const inkItems = state.ink && state.pageId === p.id && state.ink.hasInk() ? [{ label: 'Clear all ink', danger: true, fn: async () => { if (await confirm('Clear all ink on this page?', '', 'Clear')) state.ink.clear(); } }] : [];
     const words = wordCount(html);
-    const note = p.kind === 'pdf' ? ((p.pdfPages || '?') + ' pages · ' + Object.values(p.annots || {}).reduce((n, l) => n + l.length, 0) + ' marks · edited ' + fmtWhen(p.updated)) : (words + (words === 1 ? ' word' : ' words') + ' · about ' + Math.max(1, Math.round(words / 220)) + ' min read · edited ' + fmtWhen(p.updated));
+    const note = p.kind === 'pdf' ? ((p.pdfPages || '?') + ' pages · ' + Object.values(p.annots || {}).reduce((n, l) => n + l.length, 0) + ' marks · edited ' + fmtWhen(p.updated)) : (words + (words === 1 ? ' word' : ' words') + ' · created ' + (p.created ? new Date(p.created).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—') + ' · about ' + Math.max(1, Math.round(words / 220)) + ' min read · edited ' + fmtWhen(p.updated));
     menu(p.title || 'Untitled', [
       p.kind === 'app' ? { label: 'Change link', fn: async () => { const u = await ask('Link', 'https://…', p.url || '', 'Save'); if (u !== undefined) { await pages.update(p.id, { url: u }); S.schedule(); renderPage(p.id); } } } : p.inbox ? { label: 'File to section…', fn: async () => { if (await fileInto(p.id)) renderPage(p.id); } } : { label: 'Move to…', fn: async () => { const t = await pickSection('Move page to'); if (t) { await pages.update(p.id, { inbox: 0, notebookId: t.notebookId, sectionId: t.sectionId, order: Date.now() }); onChanged(); renderPage(p.id); } } },
       (!PANE && !isNarrow()) ? { label: 'Open in split view', fn: () => openSplit('#page/' + p.id) } : null,
@@ -2232,7 +2232,7 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
         await pages.update(o.id, { html: window.NCMerge.html(null, htmlOf(a), htmlOf(b)), md: '' });
         destroyEditor(); await pages.remove(c.id); onChanged(); go('#page/' + o.id); toast('Merged \u2014 both originals are in History');
       } } : null,
-      { label: 'Delete page', danger: true, fn: async () => { if (await confirm('Delete "' + (p.title || 'Untitled') + '"?')) { destroyEditor(); await pages.remove(p.id); onChanged(); go(p.kind === 'app' ? '#apps' : p.inbox ? '#inbox' : '#notes'); } } }
+      { label: 'Delete page', danger: true, fn: async () => { if (await confirm('Delete "' + (p.title || 'Untitled') + '"?')) { destroyEditor(); await pages.remove(p.id); onChanged(); go(p.kind === 'app' ? '#apps' : p.inbox ? '#inbox' : '#notes'); toast('Moved to the Bin', { label: 'Undo', fn: async () => { await pages.restore(p.id); onChanged(); go('#page/' + p.id); } }); } } }
     ], note);
   }
   async function historySheet(p) {
@@ -2360,10 +2360,10 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
     const results = el('div', { class: 'results' });
     const tagbar = el('div', { class: 'tagchips' });
     const tags = await pages.tags();
-    const nPdf = (await pages.live()).filter((q) => q.kind === 'pdf').length;
+    const nPdf = (await pages.lite()).filter((q) => q.kind === 'pdf').length;
     tagbar.append(el('button', { class: 'chip', type: 'button', onclick: () => { inp.value = 'is:pdf'; run(); } }, 'PDFs ' + nPdf));
     for (const t of tags.slice(0, 20)) tagbar.append(el('button', { class: 'chip', type: 'button', onclick: () => { inp.value = '#' + t.tag; run(); } }, '#' + t.tag + ' ' + t.n));
-    let timer = null, keepTimer = null;
+    let timer = null, keepTimer = null, turn = 0; NCFind.ready();
     // Recent searches (this device): kept once you pause on a search or open a result; a longer version replaces its shorter start.
     const recentQ = () => { try { return JSON.parse(localStorage.getItem('nc-recent-q') || '[]'); } catch (e) { return []; } };
     const keepQ = (q) => { q = q.trim(); if (q.length < 2) return; const l = recentQ().filter((x) => !(q.toLowerCase().startsWith(x.toLowerCase()) || x.toLowerCase().startsWith(q.toLowerCase()))); try { localStorage.setItem('nc-recent-q', JSON.stringify([q, ...l].slice(0, 10))); } catch (e) { /* ignore */ } };
@@ -2378,34 +2378,25 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
     results.addEventListener('click', (e) => { if (e.target.closest('a.result')) keepQ(inp.value); });
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') keepQ(inp.value); });
     const run = async () => {
-      state.query = inp.value; const q = inp.value.trim().toLowerCase(); results.innerHTML = '';
+      state.query = inp.value; const q = inp.value.trim().toLowerCase(); if (!q) { turn++; results.innerHTML = ''; }
       drawRecentQ(); clearTimeout(keepTimer); if (q.length >= 2) keepTimer = setTimeout(() => keepQ(inp.value), 2000);
       const ts = $('#topsearch'); if (ts && ts.value !== inp.value && document.activeElement !== ts) ts.value = inp.value;
       if (!q) return;
-      let all = await pages.live();
-      const tagQ = q.startsWith('#') ? q.slice(1) : null;
-      const pdfOnly = /\bis:pdf\b/.test(q);
-      if (pdfOnly) { all = all.filter((x) => x.kind === 'pdf'); results.append(el('div', { class: 'formrow' }, el('button', { class: 'btn small primary', type: 'button', onclick: () => $('#file-pdf').click() }, '+ Add PDFs'), el('span', { class: 'sub' }, all.length + ' PDF' + (all.length === 1 ? '' : 's') + ' · they live in their sections like any other page'))); }
-      const terms = q.replace(/\bis:pdf\b/, '').trim().split(/\s+/).filter(Boolean);
-      const scored = [];
-      for (const p of all) {
-        if (pdfOnly && !terms.length && !tagQ) { scored.push({ p, raw: textOf(p), score: p.updated || 0, idx: -1 }); continue; }
-        const title = (p.title || '').toLowerCase(), raw = textOf(p), body = raw.toLowerCase(), tgs = (p.tags || []).join(' ');
-        if (tagQ) { if (!(p.tags || []).includes(tagQ)) continue; scored.push({ p, raw, score: p.updated, idx: -1 }); continue; }
-        let score = 0, idx = -1;
-        for (const t of terms) {
-          if (title.includes(t)) score += 10; if (tgs.includes(t)) score += 5;
-          const i = body.indexOf(t); if (i >= 0) { score += 2; if (idx < 0) idx = i; }
-        }
-        if (score) scored.push({ p, raw, score: score * 1e13 + (p.updated || 0), idx });
-      }
-      scored.sort((a, b) => b.score - a.score);
+      const mine = ++turn; await NCFind.ready(); if (mine !== turn || state.view !== 'search') return; // a newer letter has been typed
+      const tagQ = q.startsWith('#') ? q.slice(1) : null, pdfOnly = /\bis:pdf\b/.test(q), left = q.replace(/\bis:pdf\b/, '').trim();
+      const isPdf = (p) => p.kind === 'pdf';
+      const found = tagQ ? { rows: NCFind.all((p) => (p.tags || []).includes(tagQ)), marks: [] } : pdfOnly && !left ? { rows: NCFind.all(isPdf), marks: [] } : NCFind.search(left, pdfOnly ? isPdf : null);
+      const scored = found.rows; results.innerHTML = '';
+      if (pdfOnly) { const n = NCFind.all(isPdf).length; results.append(el('div', { class: 'formrow' }, el('button', { class: 'btn small primary', type: 'button', onclick: () => $('#file-pdf').click() }, '+ Add PDFs'), el('span', { class: 'sub' }, n + ' PDF' + (n === 1 ? '' : 's')))); }
+      if (found.meant && scored.length) results.append(el('p', { class: 'sub' }, 'Showing results for ', el('b', {}, found.meant)));
+      else if (found.partial) results.append(el('p', { class: 'sub' }, 'No note has all of those words. These have some.'));
+      const re = found.marks.length ? new RegExp('(' + found.marks.sort((x, y) => y.length - x.length).map((t) => esc(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'ig') : null;
+      const lit = (t) => (re ? esc(t).replace(re, '<mark>$1</mark>') : esc(t));
       for (const { p, raw, idx } of scored.slice(0, 60)) {
-        const start = Math.max(0, idx - 60), snip = (start > 0 ? '…' : '') + raw.slice(start, start + 160) + (start + 160 < raw.length ? '…' : '');
-        let shtml = esc(snip);
-        if (!tagQ) for (const t of terms) shtml = shtml.replace(new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'ig'), (m) => '<mark>' + m + '</mark>');
-        const where = p.inbox ? 'Inbox' : await whereIs(p);
-        results.append(el('a', { class: 'result', href: '#page/' + p.id }, el('b', {}, p.title || 'Untitled'), el('span', { class: 'snip', html: shtml }), el('span', { class: 'where' }, where + ' · ' + fmtWhen(p.updated) + ((p.tags || []).length ? ' · ' + p.tags.map((t) => '#' + t).join(' ') : ''))));
+        let start = Math.max(0, idx - 60); if (start) { const sp = raw.indexOf(' ', start); if (sp >= 0 && sp < idx) start = sp + 1; }
+        const snip = (start > 0 ? '…' : '') + raw.slice(start, start + 160) + (start + 160 < raw.length ? '…' : '');
+        const where = p.inbox ? 'Inbox' : await whereIs(p); if (mine !== turn) return;
+        results.append(el('a', { class: 'result', href: '#page/' + p.id }, el('b', { html: lit(p.title || 'Untitled') }), el('span', { class: 'snip', html: lit(snip) }), el('span', { class: 'where' }, where + ' · ' + fmtWhen(p.updated) + ((p.tags || []).length ? ' · ' + p.tags.map((t) => '#' + t).join(' ') : ''))));
       }
       if (!scored.length) results.append(el('p', { class: 'sub' }, 'Nothing matched.'));
     };
@@ -2424,6 +2415,74 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
     }
     return whereCache.get(key);
   }
+
+  // ---------- bin ----------
+  const BIN_DAYS = 30, DAY = 86400000;
+  // Anything already deleted before there was a Bin gets its full 30 days from when the Bin arrived.
+  const binStart = async () => { let t = await meta.get('binSince'); if (!t) { t = Date.now(); await meta.set('binSince', t); } return t; };
+  const binnedAt = (p, since) => Math.max(p.deletedAt || p.updated || 0, since);
+  async function renderBin() {
+    state.view = 'bin';
+    const since = await binStart(), dbx = window.NCDB.db;
+    const all = (await pages.binned()).filter((p) => (p.title || '').trim() || plain(p).trim() || p.assetId || (p.ink && p.ink.strokes && p.ink.strokes.length)).sort((a, b) => (b.deletedAt || b.updated || 0) - (a.deletedAt || a.updated || 0));
+    const view = el('div', { class: 'view' });
+    view.append(el('div', { class: 'view-head' }, el('h1', {}, 'Bin'), el('div', { class: 'toolrow' }, all.length ? el('button', { class: 'btn small danger', type: 'button', onclick: async () => {
+      if (!(await confirm('Empty the Bin?', all.length + ' page' + (all.length === 1 ? '' : 's') + ' will be deleted for good on every device. This can\u2019t be undone.', 'Empty it'))) return;
+      wipe(new Set(all.map((p) => p.id)));
+    } }, 'Empty') : null)), el('p', { class: 'sub' }, 'Deleted pages stay here for ' + BIN_DAYS + ' days, then go for good.'));
+    async function wipe(ids) { try { toast('Deleting\u2026'); await S.purgeDeleted(null, 0, ids); toast('Deleted for good'); } catch (e) { toast('Couldn\u2019t delete: ' + e.message + '. You need to be online and signed in.'); } if (state.view === 'bin') renderBin(); }
+    const back = async (list) => { for (const p of list) await pages.restore(p.id); onChanged(); await renderBin(); toast(list.length === 1 ? 'Restored' : 'Restored ' + list.length + ' pages', list.length === 1 ? { label: 'Open', fn: () => go('#page/' + list[0].id) } : undefined); };
+    if (!all.length) view.append(el('p', {}, 'Nothing in the Bin.'));
+    const secs = new Map((await dbx.sections.toArray()).map((x) => [x.id, x])), nbs = new Map((await dbx.notebooks.toArray()).map((x) => [x.id, x]));
+    const groups = new Map(); for (const p of all) { const sc = !p.inbox && secs.get(p.sectionId); const k = sc && sc.deleted ? sc.id : ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
+    const shown = { n: 0 };
+    for (const [k, list] of groups) {
+      const box = el('div', { class: 'binlist' });
+      if (k) { const sc = secs.get(k), nb = nbs.get(sc.notebookId); view.append(el('div', { class: 'bin-sec' }, el('b', {}, (nb ? nb.name + ' › ' : '') + sc.name), el('span', { class: 'sub' }, 'deleted section'), el('button', { class: 'btn small', type: 'button', onclick: () => back(list) }, 'Restore all ' + list.length))); }
+      for (const p of list) {
+        if (shown.n++ >= 300) break;
+        const leftDays = Math.max(0, Math.ceil((binnedAt(p, since) + BIN_DAYS * DAY - Date.now()) / DAY)), sc = secs.get(p.sectionId), nb = nbs.get(p.notebookId);
+        box.append(el('div', { class: 'bin-row' }, el('button', { class: 'bin-look', type: 'button', onclick: () => look(p) }, el('b', {}, p.title || 'Untitled'), el('span', { class: 'snip' }, plain(p).trim().slice(0, 90)), el('span', { class: 'where' }, (p.inbox ? 'Inbox' : (nb ? nb.name : '—') + ' › ' + (sc ? sc.name : '—')) + ' · deleted ' + fmtWhen(p.deletedAt || p.updated) + ' · ' + leftDays + ' day' + (leftDays === 1 ? '' : 's') + ' left')),
+          el('button', { class: 'btn small', type: 'button', onclick: () => back([p]) }, 'Restore')));
+      }
+      view.append(box);
+    }
+    const look = (p) => sheet((box, close) => {
+      const body = el('div', { class: 'bin-body' }); body.innerHTML = htmlOf(p) || '<p>No text.</p>'; body.querySelectorAll('script, iframe').forEach((n) => n.remove());
+      box.append(el('h2', {}, p.title || 'Untitled'), body, el('div', { class: 'actions' }, el('button', { class: 'btn danger', type: 'button', onclick: async () => { close(); if (await confirm('Delete “' + (p.title || 'Untitled') + '” for good?', 'It goes from every device. This can\u2019t be undone.', 'Delete')) wipe(new Set([p.id])); } }, 'Delete for good'), el('span', { class: 'spacer' }), el('button', { class: 'btn primary', type: 'button', onclick: () => { close(); back([p]); } }, 'Restore')));
+    });
+    content.replaceChildren(view); syncNav();
+  }
+  // Once a day, let go of what has had its 30 days.
+  async function clearOldBin() {
+    if (PANE || !navigator.onLine || !G.state().signedIn || S.status().state !== 'ok') return;
+    if (Date.now() - (await meta.get('binCleared', 0)) < DAY) return;
+    const before = Date.now() - BIN_DAYS * DAY; if ((await binStart()) > before) return;
+    await meta.set('binCleared', Date.now());
+    try { await S.purgeDeleted(null, before); } catch (e) { console.warn('bin clear-out failed', e); }
+  }
+
+  // ---------- quick switcher: press and hold Notes ----------
+  async function quickSwitch() {
+    const rows = await pages.lite(), byId = new Map(rows.map((p) => [p.id, p])), here = state.pageId;
+    const recent = recentPages().map((id) => byId.get(id)).filter((p) => p && p.id !== here && p.kind !== 'app').slice(0, 7);
+    const pins = rows.filter((p) => p.pinned && p.kind !== 'app' && p.id !== here && !recent.includes(p)).sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 8);
+    const where = new Map(); for (const p of [...recent, ...pins]) where.set(p.id, p.inbox ? 'Inbox' : await whereIs(p));
+    sheet((box, close) => {
+      const list = (name, l) => (l.length ? [el('h3', { class: 'qs-h' }, name), el('div', { class: 'qs-list' }, ...l.map((p) => el('button', { type: 'button', class: 'qs-row', onclick: () => { close(); go('#page/' + p.id); } }, el('b', {}, p.title || 'Untitled'), el('span', { class: 'where' }, where.get(p.id)))))] : []);
+      box.classList.add('qs');
+      box.append(el('h2', {}, 'Jump to'), ...list('Recent', recent), ...list('Pinned', pins), recent.length || pins.length ? '' : el('p', { class: 'sub' }, 'Notes you open will show here.'),
+        el('div', { class: 'actions' }, el('button', { class: 'btn', type: 'button', onclick: () => { close(); state.query = ''; go('#search'); } }, 'Search instead')));
+    });
+  }
+  { const tab = document.querySelector('.tabbar [data-nav="notes"]'); if (tab) {
+    let t = 0, held = false, x = 0, y = 0; const stop = () => clearTimeout(t);
+    tab.addEventListener('touchstart', (e) => { held = false; x = e.touches[0].clientX; y = e.touches[0].clientY; t = setTimeout(() => { held = true; if (navigator.vibrate) navigator.vibrate(10); quickSwitch(); }, 420); }, { passive: true });
+    tab.addEventListener('touchmove', (e) => { if (Math.hypot(e.touches[0].clientX - x, e.touches[0].clientY - y) > 10) stop(); }, { passive: true });
+    tab.addEventListener('touchend', (e) => { stop(); if (held) e.preventDefault(); }); tab.addEventListener('touchcancel', stop);
+    tab.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!held) { held = true; stop(); quickSwitch(); } });
+    tab.addEventListener('click', (e) => { if (held) { e.preventDefault(); held = false; } });
+  } }
 
   // ---------- settings ----------
   async function renderSettings() {
@@ -2586,7 +2645,7 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
       if (!(await confirm('Re-upload every note from this device?', 'Each record on this device is written to OneDrive again, overwriting the copy there. Use it on the device that has the complete, correct set of notes.', 'Re-upload'))) return;
       const n = await S.reuploadAll(); toast('Uploading ' + n + ' records…'); S.schedule(200);
     } }, 'Re-upload all notes from this device');
-    view.append(el('div', { class: 'panel' }, el('h2', {}, 'Clean up'),
+    view.append(el('div', { class: 'panel' }, el('h2', {}, 'Clean up'), el('p', {}, el('a', { class: 'btn small', href: '#bin' }, 'Open the Bin')),
       el('p', { class: 'rule' }, 'Deleted pages, sections and files stay in OneDrive as markers so your other devices delete them too. Once everything has synced, purge them to keep the folder small and syncs quick.'),
       el('div', { class: 'formrow' }, purgeBtn, reupBtn), purgeStatus));
     view.append(el('div', { class: 'panel' }, el('h2', {}, 'Backup'),
@@ -2746,6 +2805,7 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
     if (h === '#apps') return renderApps();
     if (h === '#search') return renderSearch();
     if (h === '#settings') return renderSettings();
+    if (h === '#bin') return renderBin();
     return renderInbox();
   }
   addEventListener('hashchange', route);
@@ -3029,7 +3089,7 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
     });
     await G.init();
     if (window.NCGCal) { try { if (await NCGCal.init()) toast('Google Calendar connected'); } catch (e) { console.warn('google sign-in', e); } }
-    await S.init();
+    await S.init(); await binStart(); setTimeout(clearOldBin, 90000);
     if (G.state().signedIn) S.schedule(600);
     else { const seen = await meta.get('introSeen'); if (!seen) { await meta.set('introSeen', true); toast('Sign in to sync with OneDrive', { label: 'Open settings', fn: () => go('#settings') }); } }
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (state.view === 'page') renderPage(state.pageId); });

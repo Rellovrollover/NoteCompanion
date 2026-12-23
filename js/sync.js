@@ -400,15 +400,20 @@
   }
 
   // Remove every deleted record from OneDrive and this device. Other devices drop their copies on their next pull.
-  async function purgeDeleted(progress) {
+  // With `before`, only what went into the bin before then (the 30-day clear-out); `only` limits it to certain pages.
+  async function purgeDeleted(progress, before, only) {
     if (!navigator.onLine) throw new Error('Offline');
     if (!G.state().signedIn) throw new Error('Not signed in');
     const enc = encodeURIComponent;
-    let removed = 0;
+    let removed = 0; const goneIds = new Set(), files = new Set();
     const livePages = new Set((await db.pages.where('deleted').equals(0).toArray()).map((p) => p.id));
     for (const [sub, table] of KINDS) {
       let gone = await table.where('deleted').equals(1).toArray();
-      if (sub === 'versions') gone = gone.concat((await table.where('deleted').equals(0).toArray()).filter((v) => !livePages.has(v.pageId)));
+      if (only) gone = sub === 'pages' ? gone.filter((r) => only.has(r.id)) : [];
+      else if (before) gone = gone.filter((r) => (r.deletedAt || r.updated || 0) < before);
+      if (sub === 'pages') for (const r of gone) { goneIds.add(r.id); if (r.assetId) files.add(r.assetId); }
+      if (sub === 'versions' && (before || only)) gone = gone.concat((await table.where('deleted').equals(0).toArray()).filter((v) => goneIds.has(v.pageId)));
+      else if (sub === 'versions') gone = gone.concat((await table.where('deleted').equals(0).toArray()).filter((v) => !livePages.has(v.pageId)));
       for (let i = 0; i < gone.length; i += 20) {
         const group = gone.slice(i, i + 20);
         if (progress) progress('Purging ' + sub + '… ' + Math.min(i + group.length, gone.length) + '/' + gone.length);
@@ -420,7 +425,9 @@
         for (const r of group) { await table.delete(r.id); removed++; }
       }
     }
-    const goneAssets = await db.assets.where('deleted').equals(1).toArray();
+    // Files that belonged to the pages just removed, unless another page still uses them.
+    if (files.size) { const used = new Set((await db.pages.toArray()).map((p) => p.assetId)); for (const id of files) if (!used.has(id)) await db.assets.update(id, { deleted: 1 }); }
+    const goneAssets = (await db.assets.where('deleted').equals(1).toArray()).filter((a) => files.has(a.id) || (!only && (!before || (a.updated || 0) < before)));
     for (const [i, a] of goneAssets.entries()) {
       if (progress) progress('Purging files… ' + (i + 1) + '/' + goneAssets.length);
       if (a.etag) { try { await G.remove('assets', assetName(a)); } catch (e) { /* already gone */ } }

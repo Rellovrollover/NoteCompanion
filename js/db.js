@@ -137,9 +137,19 @@
     },
     async update(id, patch) { await edit(id, patch); },
     async remove(id) {
-      const p = await db.pages.get(id);
-      if (p && p.assetId) await assets.remove(p.assetId);
-      await edit(id, { deleted: 1 });
+      // To the bin. Its file (a scan, a PDF) stays until the bin lets go of it, so restoring brings everything back.
+      await edit(id, { deleted: 1, deletedAt: now() });
+    },
+    binned: () => db.pages.where('deleted').equals(1).toArray(),
+    // Back where it was; its section and notebook come back too if they went.
+    async restore(id) {
+      const p = await db.pages.get(id); if (!p) return null;
+      const s = p.sectionId ? await db.sections.get(p.sectionId) : null, n = p.notebookId ? await db.notebooks.get(p.notebookId) : null;
+      const patch = { deleted: 0, deletedAt: null };
+      if (!p.inbox && (!s || !n)) Object.assign(patch, { inbox: 1, sectionId: null, notebookId: null });
+      if (p.inbox !== 1 && s && n) { if (n.deleted) await db.notebooks.update(n.id, stamp({ deleted: 0 })); if (s.deleted) await db.sections.update(s.id, stamp({ deleted: 0 })); }
+      if (p.assetId) { const a = await db.assets.get(p.assetId); if (a && a.deleted && a.blob) await db.assets.update(a.id, stamp({ deleted: 0 })); }
+      await edit(id, patch); return Object.assign(p, patch);
     },
     async tags() {
       const all = await pages.live(); const set = new Map();

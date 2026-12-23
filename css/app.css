@@ -214,7 +214,6 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 700; letter-spacing: 0; tex
 .result:hover { background: var(--raised); }
 .result b { font-family: var(--serif); font-weight: 600; font-size: 1.05rem; }
 .result .snip { font-size: .9rem; color: var(--muted); overflow-wrap: anywhere; }
-.result .snip mark { background: var(--warn-soft); color: inherit; padding: 0 2px; border-radius: 3px; }
 .result .where { font-size: .78rem; color: var(--faint); }
 
 /* Settings */
@@ -1607,3 +1606,28 @@ body.typing-note .tabbar { visibility: hidden; }
 .editor-host:has(> .note-peek) { min-height: 70vh; }
 .editor-host:has(> .note-peek) > textarea, .editor-host:has(> .note-peek) > .tox-tinymce { visibility: hidden; }
 body.typing-note .toast { bottom: auto; top: calc(var(--dock-y, 100vh) - 120px); }
+/* Phones: one slim line under the title, and no second toolbar (it's the bar above the keyboard; More brings it back) */
+.metarow { display: contents; }
+@media (max-width: 899px) {
+  .metarow { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+  .metarow .pagedates [title="Created"], .metarow .pagedates .dot { display: none; }
+  .metarow .pagedates { margin: 0; } .metarow .prop.add { padding: 2px 8px; font-size: .78rem; }
+}
+@media (max-width: 899px) and (pointer: coarse) {
+  body:not(.more-tools) .page-view .editor-host .tox .tox-editor-header { display: none !important; }
+  .note-peek { top: 0; }
+}
+.fmt-more { font-size: .92rem; font-weight: 600; padding: 0 6px; }
+/* Bin and quick switcher */
+.binlist { display: grid; gap: 8px; }
+.bin-sec { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; } .bin-sec .btn { margin-left: auto; }
+.bin-row { display: flex; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); padding: 10px 12px; }
+.bin-look { flex: 1; min-width: 0; display: grid; gap: 2px; text-align: left; border: 0; background: none; color: var(--fg); font: inherit; cursor: pointer; padding: 0; }
+.bin-look .snip { color: var(--muted); font-size: .86rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .bin-look .where, .qs-row .where { color: var(--muted); font-size: .78rem; }
+.bin-body { max-height: 50vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; } .bin-body img { max-width: 100%; height: auto; }
+.qs-h { font-size: .74rem; text-transform: uppercase; letter-spacing: .07em; color: var(--accent); margin: 10px 0 4px; }
+.qs-list { display: grid; } .qs-row { display: grid; gap: 1px; text-align: left; border: 0; border-top: 1px solid var(--line); background: none; color: var(--fg); font: inherit; padding: 10px 2px; min-height: 48px; cursor: pointer; }
+.qs-row:first-child { border-top: 0; } .qs-row b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 899px) { .pagegrid, .view.page-view, .page-view .editor-host, .page-view .editor-host .tox-tinymce { width: 100% !important; min-width: 0; box-sizing: border-box; } }
+.result mark { background: var(--accent-soft); color: inherit; border-radius: 3px; padding: 0 1px; box-shadow: inset 0 -2px 0 var(--accent); }
+.qs-row:focus:not(:focus-visible) { outline: none; } @media (pointer: coarse) { .qs-row:focus { outline: none; } .qs-row:active { background: var(--accent-soft); } }

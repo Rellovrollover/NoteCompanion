@@ -38,6 +38,8 @@
       ed.focus(); ed.selection.moveToBookmark(bm); ed.execCommand('mceInsertClipboardContent', false, html ? { html } : { text });
     };
     clip.append(btn('Cut', 'Cut', act('cut')), btn('Copy', 'Copy', act('copy')), btn('Paste', 'Paste', paste));
+    // The full toolbar (fonts, alignment, callouts, pictures…) is tucked away on a phone; this shows it at the top of the note.
+    const more = () => { const f = ed.iframeElement, was = f.getBoundingClientRect().top; document.body.classList.toggle('more-tools'); ed.dispatch('ResizeContent'); window.scrollBy(0, f.getBoundingClientRect().top - was); };
     row.append(clip,
       btn('Bold', '<b>B</b>', cmd('Bold'), fmt('bold')), btn('Italic', '<i>I</i>', cmd('Italic'), fmt('italic')), btn('Underline', '<u>U</u>', cmd('Underline'), fmt('underline')),
       btn('Highlight', '<span class="fmt-hl">A</span>', () => paintText('hilitecolor', '#fff2a8')), btn('Red text', '<span class="fmt-red">A</span>', () => paintText('forecolor', '#c0392b')),
@@ -47,7 +49,8 @@
       btn('To-do', svg('todo'), () => opts.todo(ed), () => !!near('li[data-todo]')),
       btn('Indent', svg('ind'), cmd('Indent')), btn('Outdent', svg('out'), cmd('Outdent')),
       btn('Undo', svg('undo'), cmd('Undo')), btn('Redo', svg('redo'), cmd('Redo')),
-      btn('Link', svg('link'), cmd('mceLink')), btn('Table', svg('table'), () => ed.execCommand('mceInsertTable', false, { rows: 2, columns: 2 })));
+      btn('Link', svg('link'), cmd('mceLink')), btn('Table', svg('table'), () => ed.execCommand('mceInsertTable', false, { rows: 2, columns: 2 })),
+      ...(opts.compact() ? [btn('More tools', '<span class="fmt-more">More</span>', more, () => document.body.classList.contains('more-tools'))] : []));
     bar.append(btn('Hide keyboard', svg('hide'), () => { ed.getBody().blur(); if (document.activeElement) document.activeElement.blur(); }, null, 'fmt-done'));
     // Keep the caret, the selection and the keyboard: the note must not lose focus to a button.
     bar.addEventListener('mousedown', (e) => e.preventDefault());
@@ -55,7 +58,7 @@
     document.body.append(bar);
     let raf = 0; const paint = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (bar.hidden || ed.removed) return; const some = !ed.selection.isCollapsed(); if (clip.hidden === some) { clip.hidden = !some; if (some) row.scrollLeft = 0; } for (const [b, on] of watched) { let v = false; try { v = on(); } catch (e) { /* mid-edit */ } b.classList.toggle('on', v); } }); };
     let gone = 0;
-    const show = () => { clearTimeout(gone); opts.place(); if (bar.hidden) { bar.hidden = false; document.body.classList.add('typing-note'); } paint(); };
+    const show = () => { clearTimeout(gone); if (bar.hidden) { bar.hidden = false; document.body.classList.add('typing-note'); } opts.place(); paint(); };
     const hide = () => { clearTimeout(gone); gone = setTimeout(() => { bar.hidden = true; document.body.classList.remove('typing-note'); }, 120); };
     // The line being typed on is kept clear of the bar and the keyboard. Only ever moves when it would be covered.
     let cf = 0; const clear = () => { cancelAnimationFrame(cf); cf = requestAnimationFrame(() => {
@@ -68,7 +71,7 @@
     }); };
     ed.on('focus', () => { show(); setTimeout(clear, 350); }); ed.on('blur', hide);
     ed.on('NodeChange', paint); ed.on('input', clear);
-    ed.on('remove', () => { clearTimeout(gone); bar.remove(); document.body.classList.remove('typing-note'); });
+    ed.on('remove', () => { document.body.classList.remove('more-tools'); clearTimeout(gone); bar.remove(); document.body.classList.remove('typing-note'); });
   }
   window.NCFmtBar = { attach };
 })();
