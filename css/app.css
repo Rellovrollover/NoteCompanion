@@ -1650,3 +1650,10 @@ body.typing-note .toast { bottom: auto; top: calc(var(--dock-y, 100vh) - 120px);
   .crumbs .more-page, .crumbs .more-page.draw { margin-left: 0; width: 38px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.05rem; }
   .crumbs .more-page svg, .crumbs .more-page.draw svg { width: 20px; height: 20px; }
 }
+/* Phones: title, date and text sit close together */
+@media (max-width: 899px) {
+  .page-view > .title-input { margin-top: -6px; padding-bottom: 0; }
+  .page-view > .metarow { margin-top: -9px; position: relative; z-index: 2; justify-self: start; }
+  .page-view > .editor-host.snug { margin-top: -24px; }
+}
+@media (max-width: 899px) { .page-view > .metarow { padding-left: 2px; } }

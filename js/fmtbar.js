@@ -12,6 +12,7 @@
     table: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 10h17M3.5 15h17M10 4.5v15"/>', hide: '<path d="M4 5h16v9H4zM8 11h8M9 19l3 2 3-2"/>'
   };
   const svg = (k) => '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[k] + '</svg>';
+  let seenKeys = false;
   function attach(ed, opts) {
     const bar = document.createElement('div'); bar.className = 'fmtbar'; bar.hidden = true; bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', 'Formatting');
     const row = document.createElement('div'); row.className = 'fmtrow'; bar.append(row);
@@ -58,6 +59,11 @@
     document.body.append(bar);
     let raf = 0; const paint = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (bar.hidden || ed.removed) return; const some = !ed.selection.isCollapsed(); if (clip.hidden === some) { clip.hidden = !some; if (some) row.scrollLeft = 0; } for (const [b, on] of watched) { let v = false; try { v = on(); } catch (e) { /* mid-edit */ } b.classList.toggle('on', v); } }); };
     let gone = 0;
+    // Once this phone's on-screen keyboard has been seen, the bar comes and goes with it: with the keyboard down the
+    // bottom tabs are back, even if the note still has the cursor. (With a real keyboard attached it just stays.)
+    const vv = window.visualViewport, up = () => !!vv && window.innerHeight - vv.height > 120;
+    const follow = () => { if (ed.removed || !opts.compact()) return; if (up()) { seenKeys = true; if (ed.hasFocus()) show(); } else if (seenKeys && !bar.hidden) { clearTimeout(gone); gone = setTimeout(() => { if (!up()) { bar.hidden = true; document.body.classList.remove('typing-note'); opts.place(); } }, 250); } };
+    if (vv) { vv.addEventListener('resize', follow); ed.on('remove', () => vv.removeEventListener('resize', follow)); }
     const show = () => { clearTimeout(gone); if (bar.hidden) { bar.hidden = false; document.body.classList.add('typing-note'); } opts.place(); paint(); };
     const hide = () => { clearTimeout(gone); gone = setTimeout(() => { bar.hidden = true; document.body.classList.remove('typing-note'); }, 120); };
     // The line being typed on is kept clear of the bar and the keyboard. Only ever moves when it would be covered.
@@ -69,7 +75,7 @@
       const bottom = ed.iframeElement.getBoundingClientRect().top + Math.min(box.bottom, box.top + 40), over = bottom - (bar.getBoundingClientRect().top - 10);
       if (over > 0) window.scrollBy(0, Math.ceil(over));
     }); };
-    ed.on('focus', () => { show(); setTimeout(clear, 350); }); ed.on('blur', hide);
+    ed.on('focus', () => { show(); setTimeout(clear, 350); setTimeout(follow, 900); }); ed.on('blur', hide);
     ed.on('NodeChange', paint); ed.on('input', clear);
     ed.on('remove', () => { document.body.classList.remove('more-tools'); clearTimeout(gone); bar.remove(); document.body.classList.remove('typing-note'); });
   }

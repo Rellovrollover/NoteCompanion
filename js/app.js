@@ -2014,7 +2014,8 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
     };
     renderProps(); meta1.append(props);
 
-    const host = el('div', { class: 'editor-host' });
+    // On plain white paper the text can sit right under the date; lined, coloured or sized pages (and white pages in dark mode) keep their edge.
+    const host = el('div', { class: 'editor-host' + (!p.paper && !p.size && !p.pcolor && !isDark() ? ' snug' : '') });
     const ta = el('textarea', { id: 'page-editor' });
     host.append(ta); view.append(host);
 
