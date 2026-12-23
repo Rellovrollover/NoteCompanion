@@ -16,7 +16,15 @@
     emit();
   }
 
-  const strip = (rec) => { const r = Object.assign({}, rec); delete r.dirty; delete r.etag; delete r.blob; delete r.downloaded; return r; };
+  const strip = (rec) => { const r = Object.assign({}, rec); delete r.dirty; delete r.etag; delete r.blob; delete r.downloaded; delete r.synced; return r; };
+  // What someone would mind losing from a page: its text, ink and PDF marks.
+  const content = (r) => JSON.stringify([r.html || r.md || '', r.ink || null, r.annots || null]);
+  // `synced` (this device only) is the `updated` time of the copy OneDrive last had that this device also had. If OneDrive's
+  // copy has moved on from it, another device edited the page; if it hasn't, a new etag is just housekeeping.
+  const pulledFns = new Set(); let beforePull = async () => {}; let pulledIds = [];
+  async function keepCopy(rec, who) {
+    await pages.create(Object.assign({}, strip(rec), { id: window.NCDB.uuid(), pinned: 0, title: (rec.title || 'Untitled') + ' (conflict copy, ' + who + ')', created: Date.now() }));
+  }
 
   // A record's JSON: straight from the pre-authorised download link the delta handed us when it did
   // (no Graph round-trip, no throttling), otherwise through Graph.
@@ -38,30 +46,27 @@
     await Promise.all(workers);
   }
 
-  async function pullJSON(sub, item, table, local) {
+  async function pullJSON(sub, item, table) {
     const rec = await fetchRecord(sub, item);
     if (!rec || !rec.id) return;
-    if (!local) {
-      await table.put(Object.assign(rec, { etag: item.eTag, dirty: 0 }));
-      return;
-    }
-    if (local.dirty) {
+    const theirs = Object.assign({}, rec, { etag: item.eTag, dirty: 0, synced: rec.updated || 0 });
+    // Compared and stored in one step, so something typed while it was downloading can't slip in between.
+    let lost = null, who = '';
+    await db.transaction('rw', table, async () => {
+      const local = await table.get(rec.id);
+      if (!local || !local.dirty) { await table.put(theirs); if (local && sub === 'pages') pulledIds.push(rec.id); return; }
+      const moved = local.synced == null || rec.updated !== local.synced;
+      const differ = sub === 'pages' && moved && local.kind !== 'app' && content(local) !== content(rec);
       if ((rec.updated || 0) > (local.updated || 0)) {
-        // Remote wins; keep the local version as a conflict copy (pages only).
-        if (sub === 'pages' && !local.deleted && local.md !== rec.md) {
-          const dev = await deviceName();
-          await pages.create(Object.assign({}, strip(local), {
-            id: window.NCDB.uuid(), title: (local.title || 'Untitled') + ' (conflict copy, ' + dev + ')', created: Date.now()
-          }));
-        }
-        await table.put(Object.assign(rec, { etag: item.eTag, dirty: 0 }));
+        if (differ && !local.deleted) { lost = local; who = 'mine'; }
+        await table.put(theirs); if (sub === 'pages') pulledIds.push(rec.id);
       } else {
-        // Local is newer: take the remote etag so the push below overwrites it.
-        await table.update(local.id, { etag: item.eTag });
+        // Ours is newer and goes up next; keep theirs beside it if it holds an edit we never saw.
+        if (differ && !rec.deleted) { lost = rec; who = 'theirs'; }
+        await table.update(rec.id, { etag: item.eTag, synced: rec.updated || 0 });
       }
-      return;
-    }
-    await table.put(Object.assign(rec, { etag: item.eTag, dirty: 0 }));
+    });
+    if (lost) await keepCopy(lost, who === 'mine' ? await deviceName() : 'other device');
   }
 
   const TABLE = { notebooks: db.notebooks, sections: db.sections, pages: db.pages, versions: db.versions };
@@ -80,7 +85,7 @@
     // A fresh device starts from the snapshot pack (one download) and then asks only for what changed since.
     if (!url && !opts.noPack) { const dl = await applyPack(progress); if (dl) { url = dl; fromPack = true; first = false; } }
     if (!url) url = deltaUrl(await meta.get('deltaNoLinks', false));
-    const totals = { seen: 0, failed: 0, why: '' };
+    const totals = { seen: 0, failed: 0, why: '', skip: new Set() };
     while (url) {
       let page;
       try { page = await G.json(url); }
@@ -117,7 +122,7 @@
   // ---- Snapshot pack: every live record in one compressed file, plus the change-position it was taken at ----
   const PACK_SUB = 'snapshot', PACK_GZ = 'pack.json.gz', PACK_JSON = 'pack.json', PACK_MIN_GAP = 20 * 60 * 1000;
   const PHONE = /iPhone|iPad|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const packRec = (r) => { const o = Object.assign({}, r); delete o.dirty; delete o.blob; return o; };
+  const packRec = (r) => { const o = Object.assign({}, r); delete o.dirty; delete o.blob; delete o.synced; return o; };
   async function latestChange() {
     let t = 0;
     for (const [, table] of KINDS) { const r = await table.orderBy('updated').last(); if (r && r.updated > t) t = r.updated; }
@@ -205,7 +210,7 @@
       let done = 0, failed = 0, why = ''; const total = todo.length;
       if (progress) progress('Downloading ' + sub + '… 0/' + total);
       await pool(todo, 4, async ([item, loc]) => {
-        try { await pullJSON(sub, item, table, loc); } catch (e) { failed++; if (!why) why = ((e && e.name) || 'Error') + ': ' + ((e && e.message) || String(e)) + ' @ ' + String((e && e.stack) || '').split('\n').filter((l) => /\.js:\d+/.test(l)).slice(0, 3).map((l) => l.replace(/https?:\/\/[^ ]*\//, '').trim()).join(' < '); console.warn('pull failed', sub, item.name, e); }
+        try { await pullJSON(sub, item, table); } catch (e) { failed++; if (sub === 'pages') totals.skip.add(item.name.replace(/\.json$/, '')); if (!why) why = ((e && e.name) || 'Error') + ': ' + ((e && e.message) || String(e)) + ' @ ' + String((e && e.stack) || '').split('\n').filter((l) => /\.js:\d+/.test(l)).slice(0, 3).map((l) => l.replace(/https?:\/\/[^ ]*\//, '').trim()).join(' < '); console.warn('pull failed', sub, item.name, e); }
         done++;
         if (progress) progress('Downloading ' + sub + '… ' + done + '/' + total + (failed ? ' (' + failed + ' failed: ' + why.slice(0, 260) + ')' : ''));
       });
@@ -247,8 +252,8 @@
   // ---- Push: only records flagged dirty ----
   // One PUT per record, a few in flight at once. (Batched PUTs were tried: Graph stored some of those bodies
   // in a form Safari could not parse, so records go up one file at a time, exactly as written.)
-  async function pushKind(sub, table, progress) {
-    const dirty = (await table.where('dirty').equals(1).toArray()).filter((rec) => { if (rec.deleted && !rec.etag) { table.update(rec.id, { dirty: 0 }); return false; } return true; });
+  async function pushKind(sub, table, progress, want) {
+    const dirty = (await table.where('dirty').equals(1).toArray()).filter((rec) => { if (rec.deleted && !rec.etag) { table.update(rec.id, { dirty: 0 }); return false; } return !want || want(rec); });
     if (!dirty.length) return;
     let done = 0; const total = dirty.length;
     const report = () => { if (progress && total > 3) progress('Uploading ' + sub + '… ' + done + '/' + total); };
@@ -259,7 +264,13 @@
       try {
         const body = JSON.stringify(strip(rec));
         const item = await G.upload(sub, rec.id + '.json', body, 'application/json');
-        await table.update(rec.id, { etag: item ? item.eTag : null, dirty: 0 }); done++; report();
+        // Still the same record we sent? If it was edited while uploading it stays marked, and goes up again.
+        await db.transaction('rw', table, async () => {
+          const cur = await table.get(rec.id); if (!cur) return;
+          const same = cur.updated === rec.updated; if (!same) queued = true;
+          await table.update(rec.id, { etag: item ? item.eTag : null, synced: rec.updated || 0, dirty: same ? 0 : 1 });
+        });
+        done++; report();
       } catch (e) { console.warn('push failed', sub, rec.id, e); firstErr = e; }
     });
     if (firstErr) throw firstErr;
@@ -337,7 +348,7 @@
         await G.ensureFolders(['notebooks', 'sections', 'pages', 'assets', 'versions', 'inbox', PACK_SUB]);
         await meta.set('foldersReady', 'v4');
       }
-      // Push first so our edits are on OneDrive before we read the delta (which then echoes them back with matching etags).
+      
       let base = 'Syncing with OneDrive', pulled = null;
       const prog = (m) => { base = m; status.message = m; emit(); };
       // While Microsoft rate-limits us, say so in the pill instead of looking stuck.
@@ -345,13 +356,19 @@
       G.onThrottle = (ms) => { status.message = base + ' — Microsoft is rate-limiting, waiting ' + Math.round(ms / 1000) + ' s'; emit(); if (prevThrottle) prevThrottle(ms); };
       try {
       try { const fixed = await repairEmpty(prog); if (fixed) prog('Re-uploading ' + fixed + ' records that were empty on OneDrive…'); } catch (e) { console.warn('repair check failed', e); }
-      for (const [sub, table] of KINDS) await pushKind(sub, table, prog);
+      // New things first: nothing on OneDrive to clash with. Then see what other devices changed, and only then send our
+      // edits — sending first overwrote another device's newer edit without either device noticing.
+      await beforePull();
+      for (const [sub, table] of KINDS) await pushKind(sub, table, prog, (r) => !r.etag);
       await pushAssets(prog);
-      pulled = await pullChanges(prog);
+      pulledIds = [];
+      try { pulled = await pullChanges(prog); }
+      finally { if (pulledIds.length) { const ids = new Set(pulledIds); for (const fn of pulledFns) { try { await fn(ids); } catch (e) { console.warn('refresh failed', e); } } } }
+      for (const [sub, table] of KINDS) await pushKind(sub, table, prog, (r) => !pulled.skip.has(r.id));
       } finally { G.onThrottle = prevThrottle; }
       try { if (window.NCDrop) { status.message = 'Checking capture relay…'; emit(); const n = await window.NCDrop.pull(); if (n) { status.message = 'Captured ' + n + ' from the relay'; emit(); listeners.forEach((fn) => fn(Object.assign({ dropped: n }, status))); } } } catch (e) { console.warn('drop pull failed', e); }
       // Anything that arrived while pushing/pulling.
-      for (const [sub, table] of KINDS) await pushKind(sub, table, prog);
+      for (const [sub, table] of KINDS) await pushKind(sub, table, prog, (r) => !pulled || !pulled.skip.has(r.id));
       status.lastSync = Date.now();
       await meta.set('lastSync', status.lastSync);
       // Laptops/desktops refresh the snapshot other devices bootstrap from; phones don't spend their data on it.
@@ -436,5 +453,5 @@
   }
 
   async function resetDelta() { await meta.set('deltaLink', null); }
-  window.NCSync = { init, run, schedule, resetDelta, purgeDeleted, fetchAsset, buildPack, reuploadAll, onChange: (fn) => listeners.add(fn), status: () => Object.assign({}, status) };
+  window.NCSync = { onPulled: (fn) => pulledFns.add(fn), onBeforePull: (fn) => { beforePull = fn; }, init, run, schedule, resetDelta, purgeDeleted, fetchAsset, buildPack, reuploadAll, onChange: (fn) => listeners.add(fn), status: () => Object.assign({}, status) };
 })();

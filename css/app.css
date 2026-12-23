@@ -1586,3 +1586,16 @@ body.fullpage .inkbar { bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
 .gd mark { background: color-mix(in srgb, var(--accent) 22%, transparent); color: inherit; border-radius: 3px; }
 @media (max-width: 899px) { .gd .tagchips { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px 12px; padding: 2px 16px 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; } }
 .gd .tagchips .chip { flex: none; white-space: nowrap; }
+/* Phones and tablets: formatting bar above the keyboard while typing in a note (js/fmtbar.js) */
+.fmtbar { position: fixed; left: 0; right: 0; top: var(--dock-y, 100vh); transform: translateY(-100%); z-index: 60; display: flex; align-items: stretch; background: var(--paper); border-top: 1px solid var(--line-strong); box-shadow: 0 -2px 10px rgba(20,30,45,.08); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.fmtbar[hidden] { display: none; }
+.fmtrow { flex: 1; min-width: 0; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; padding: 3px 4px; overscroll-behavior: contain; }
+.fmtrow::-webkit-scrollbar { display: none; }
+.fmtbar button { flex: none; min-width: 42px; height: 42px; border: 0; border-radius: 8px; background: none; color: var(--fg); font: inherit; font-size: 1.12rem; display: grid; place-items: center; touch-action: manipulation; }
+.fmtbar button.on { background: var(--accent-soft); color: var(--accent); }
+.fmtbar .fmt-done { border-left: 1px solid var(--line); border-radius: 0; height: auto; min-width: 48px; color: var(--muted); }
+.fmt-hl { background: #fff2a8; color: #222; border-radius: 4px; padding: 0 6px; line-height: 1.4; }
+.fmt-red { color: #c0392b; font-weight: 700; } .fmt-h { font-family: Georgia, serif; }
+body.typing-note .tabbar { visibility: hidden; }
+/* iPhones zoom the page in when a box with text under 16px is tapped */
+@media (pointer: coarse) { #content input:not([type=checkbox]):not([type=radio]):not(#page-title), #content select, #content textarea:not(#page-title) { font-size: max(16px, 1rem); } }

@@ -24,7 +24,7 @@
   // Where the formatting bar sits on phones (css: .tox-pop): just above the keyboard, or above the bottom bar when it's down.
   function placeDock() {
     const vv = window.visualViewport; if (!vv || !TOUCH) return;
-    const kb = window.innerHeight - vv.height > 120, tb = kb ? null : document.querySelector('.tabbar');
+    const kb = window.innerHeight - vv.height > 120 || document.body.classList.contains('typing-note'), tb = kb ? null : document.querySelector('.tabbar');
     const r = tb ? tb.getBoundingClientRect() : null, lift = r && r.height ? Math.max(0, window.innerHeight - r.top) : 0;
     document.documentElement.style.setProperty('--dock-y', Math.round(vv.offsetTop + vv.height - lift) + 'px');
   }
@@ -1535,7 +1535,7 @@
     if (state.ink) { try { state.ink.destroy(); } catch (e) { /* ignore */ } state.ink = null; }
     if (state.appTeardown) { try { state.appTeardown(); } catch (e) { /* ignore */ } state.appTeardown = null; }
     if (state.editor) { snapshotIfChanged().catch(() => {}); try { state.editor.remove(); } catch (e) { /* ignore */ } state.editor = null; }
-    state.openedPage = null;
+    state.openedPage = null; state.refreshOpen = null;
     return saved;
   }
   // A 24px baseline grid: every line of body text, list item and heading sits on it, so ruled and squared paper line up.
@@ -1887,8 +1887,11 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
     box.replaceChildren(d);
   }
   async function renderPage(id) {
+    // Opening several notes quickly: only the last one asked for is drawn, or two editors end up fighting over the page.
+    const turn = state.turn = (state.turn || 0) + 1, late = () => turn !== state.turn;
     await destroyEditor(); // the last edit is stored before the note is read back
     const p = await pages.get(id);
+    if (late()) return;
     if (!p || p.deleted) { content.replaceChildren(el('div', { class: 'view' }, el('h1', {}, 'Page not found'))); return; }
     if (p.kind !== 'app') { notePageOpened(id); drawRecent(); }
     state.view = 'page'; state.pageId = id; state.sectionId = p.sectionId || null;
@@ -2004,7 +2007,9 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
 
     const back = el('div', { class: 'backlinks' });
     view.append(back);
-    if (sec && !PANE) content.replaceChildren(el('div', { class: 'pagegrid' }, await pageColumn(nb, sec, p.id), view));
+    const col = sec && !PANE ? await pageColumn(nb, sec, p.id) : null;
+    if (late()) return;
+    if (col) content.replaceChildren(el('div', { class: 'pagegrid' }, col, view));
     else content.replaceChildren(view);
     syncNav();
     renderBacklinks(p, back);
@@ -2018,7 +2023,7 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
       plugins: 'lists advlist table link image autolink autoresize searchreplace codesample quickbars accordion',
       menubar: false, statusbar: false, toolbar_mode: 'sliding', toolbar_sticky: false,
       toolbar: 'drawpen fullpage | undo redo | blocks | bold italic underline strikethrough | forecolor backcolor | bullist numlist todo | outdent indent | alignleft aligncenter alignright | callout accordion table image link pagelink | fontsize fontfamily | codesample removeformat searchreplace',
-      quickbars_selection_toolbar: 'bold italic underline | forecolor backcolor | quicklink maplink',
+      quickbars_selection_toolbar: TOUCH ? false : 'bold italic underline | forecolor backcolor | quicklink maplink',
       quickbars_insert_toolbar: false, quickbars_image_toolbar: 'alignleft aligncenter alignright | imageoptions',
       autoresize_bottom_margin: TOUCH ? 72 : 24, autoresize_overflow_padding: 14, min_height: isNarrow() ? 360 : 460,
       convert_urls: false, paste_data_images: true, automatic_uploads: true, image_title: false, image_dimensions: false,
@@ -2043,6 +2048,7 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
         if (window.NCSymbols) NCSymbols.attachEditor(ed);
         if (window.NCTableKeys) NCTableKeys.attach(ed, () => scheduleSave());
         if (window.NCPhoneKeys) NCPhoneKeys.attach(ed);
+        if (TOUCH && window.NCFmtBar) NCFmtBar.attach(ed, { place: placeDock, todo: (e) => { runSlash(e, 'todo'); } });
         // Slash commands
         ed.ui.registry.addAutocompleter('slash', {
           trigger: '/', minChars: 0, columns: 1,
@@ -2058,7 +2064,7 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
           const lk = e.target.closest && e.target.closest('a[href]');
           if (lk && !lk.classList.contains('wikilink')) { const href = lk.getAttribute('href') || ''; if (/^(https?:|mailto:|tel:|asset\/)/i.test(href)) { e.preventDefault(); window.open(new URL(href, location.href).href, '_blank', 'noopener'); return; } }
           const li = e.target.closest && e.target.closest('li[data-todo]');
-          if (li && e.target === li && e.offsetX < 24) { ed.dom.setAttrib(li, 'data-todo', li.getAttribute('data-todo') === 'done' ? '' : 'done'); ed.undoManager.add(); scheduleSave(); }
+          if (li && e.target === li && e.offsetX < 24) { li.setAttribute('data-todo', li.getAttribute('data-todo') === 'done' ? '' : 'done'); ed.undoManager.add(); scheduleSave(); }
         });
         ed.on('input change undo redo SetContent ExecCommand', () => { if (ed.initialized) scheduleSave(); });
         // Phone keyboards' predictive text inserts words without a keyup, so grow the note straight away then too.
@@ -2086,16 +2092,20 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
           ensureAssets(p, (aid) => { try { for (const img of ed.getDoc().querySelectorAll('img[src*="asset/' + aid + '"]')) img.src = img.src.split('?')[0] + '?v=' + Date.now(); } catch (e) { /* editor gone */ } }); });
       }
     });
+    if (late()) { for (const x of editors || []) { try { x.remove(); } catch (e) { /* its note has already gone */ } } return; }
     state.editor = editors && editors[0];
     if (!state.editor) return;
     state.openedPage = p; state.openedHtml = (() => { try { return state.editor.getContent(); } catch (e) { return initial; } })();
     if (window.NCInk) state.ink = NCInk.attach(host, p.ink, (ink) => queueSave({ ink }), { extend: (px) => extendPaper(host, px), onMode: (on) => { const b = $('#btn-draw'); if (b) b.classList.toggle('on', on); if (state.tbDraw) state.tbDraw.setActive(on); refreshUndoButtons(); } });
     state.versionTimer = setInterval(() => snapshotIfChanged().catch(() => {}), 10 * 60 * 1000);
     function toggleTodo(ed) {
-      let li = ed.dom.getParent(ed.selection.getNode(), 'li');
-      if (!li) { ed.execCommand('InsertUnorderedList'); li = ed.dom.getParent(ed.selection.getNode(), 'li'); }
-      if (!li) return;
-      if (li.hasAttribute('data-todo')) ed.dom.setAttrib(li, 'data-todo', null); else ed.dom.setAttrib(li, 'data-todo', '');
+      const picked = () => { const l = ed.selection.getSelectedBlocks().map((n) => ed.dom.getParent(n, 'li')).filter(Boolean); return [...new Set(l)]; };
+      let lis = picked();
+      if (!lis.length) { ed.execCommand('InsertUnorderedList'); lis = picked(); }
+      if (!lis.length) return;
+      // Set directly: TinyMCE's own setAttrib treats an empty value (an unticked to-do) as "remove".
+      const off = lis.every((li) => li.hasAttribute('data-todo'));
+      for (const li of lis) { if (off) li.removeAttribute('data-todo'); else if (!li.hasAttribute('data-todo')) li.setAttribute('data-todo', ''); }
       ed.undoManager.add(); scheduleSave();
     }
     async function insertPageLink(ed) {
@@ -2127,6 +2137,26 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
       else if (v === 'image') ed.execCommand('mceImage');
       scheduleSave();
     }
+    // The open note changed on another device: show the new text, keeping the caret where it was.
+    state.refreshOpen = async () => {
+      if (state.pageId !== id || !state.editor) return;
+      const fresh = await pages.get(id); if (!fresh || state.pageId !== id || !state.editor) return;
+      if (fresh.deleted) return;
+      if (state.readNow || state.pendingSave) { // typed in the last moment: keep that, and put the other version beside it
+        await pages.create(Object.assign({}, fresh, { id: window.NCDB.uuid(), etag: null, synced: undefined, pinned: 0, title: (fresh.title || 'Untitled') + ' (conflict copy, other device)' }));
+        toast('This note also changed on another device — its version is kept as a copy'); return;
+      }
+      const ed = state.editor, inkMoved = JSON.stringify(fresh.ink || null) !== JSON.stringify(p.ink || null);
+      const was = htmlOf(p); Object.assign(p, fresh);
+      const t = $('#page-title'); if (t && t !== document.activeElement && t.value !== (p.title || '')) t.value = p.title || '';
+      if (inkMoved && !ed.hasFocus()) { renderPage(id); return; }
+      if (htmlOf(p) === was) return;
+      const y = window.scrollY, focused = ed.hasFocus(), bm = focused ? ed.selection.getBookmark(2, true) : null;
+      ed.undoManager.transact(() => ed.setContent(htmlOf(p)));
+      clearTimeout(state.readTimer); state.readNow = null; state.openedHtml = ed.getContent();
+      if (bm) { try { ed.selection.moveToBookmark(bm); } catch (e) { /* that spot has gone */ } }
+      window.scrollTo(0, y);
+    };
     function scheduleSave() {
       if (state.pageId !== id || !state.editor) return;
       // Reading the whole note back is slow on a long one, so do it when typing pauses, not on every letter.
@@ -2656,7 +2686,7 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
     if (!PANE && state.booted) rememberPlace(); state.booted = true;
     if (PANE) { const pid = h.startsWith('#page/') ? h.slice(6) : null; const pg = pid ? await pages.get(pid) : null; announce('navigated', { hash: h, title: pg ? (pg.title || 'Untitled') : h.replace('#', '') }); }
     if (h.startsWith('#page/')) return renderPage(h.slice(6));
-    destroyEditor(); state.pageId = null; state.sectionId = null;
+    state.turn = (state.turn || 0) + 1; destroyEditor(); state.pageId = null; state.sectionId = null;
     if (h.startsWith('#section/')) return renderSection(h.slice(9));
     if (h.startsWith('#nb/')) return renderNotebook(h.slice(4));
     if (h === '#shift') return renderShift();
@@ -2824,6 +2854,24 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
     }).then(() => { syncPanel = null; });
   }
   pill.addEventListener('click', () => syncPanelSheet());
+  // Another device's edits, just arrived: bring what's on screen up to date, so the next tap or letter isn't saved over them.
+  S.onBeforePull(() => flushSave());
+  let stale = false, staleTimer = 0;
+  const VIEWS = /^#(shop|organiser|workout|guide|tp|portfolio|logbook|inbox|section|nb)(\/|$)/;
+  async function catchUp() {
+    clearTimeout(staleTimer);
+    if (!stale) return;
+    const typing = [...content.querySelectorAll('input:not([type=checkbox]), textarea')].some((i) => i === document.activeElement || (i.id !== 'capture-text' && i.id !== 'page-title' && i.type !== 'search' && i.value && i.value !== i.defaultValue));
+    if (typing || document.querySelector('#sheet-host:not([hidden])')) { staleTimer = setTimeout(catchUp, 1500); return; }
+    stale = false; const y = window.scrollY; await route(); scrollBackTo(y);
+  }
+  S.onPulled(async (ids) => {
+    refreshTree(); refreshInboxCount();
+    if (state.pageId) {
+      if (!ids.has(state.pageId)) return;
+      if (state.refreshOpen) await state.refreshOpen(); else { stale = true; catchUp(); }
+    } else if (VIEWS.test(location.hash || '#inbox')) { stale = true; catchUp(); }
+  });
   S.onChange((st) => { showStatus(st); if (syncPanel) syncPanel(st); });
   G.onThrottle = (ms) => { const sec = Math.round(ms / 1000); if (sec >= 5) toast('Microsoft is rate-limiting; waiting ' + sec + ' s before retrying'); };
   G.onChange(() => { if (state.view === 'settings') renderSettings(); S.schedule(300); });
