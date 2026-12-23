@@ -24,6 +24,7 @@
   // Where the formatting bar sits on phones (css: .tox-pop): just above the keyboard, or above the bottom bar when it's down.
   function placeDock() {
     const vv = window.visualViewport; if (!vv || !TOUCH) return;
+    document.body.classList.toggle('keys-up', window.innerHeight - vv.height > 120);
     const kb = window.innerHeight - vv.height > 120 || document.body.classList.contains('typing-note'), tb = kb ? null : document.querySelector('.tabbar');
     const r = tb ? tb.getBoundingClientRect() : null, lift = r && r.height ? Math.max(0, window.innerHeight - r.top) : 0;
     document.documentElement.style.setProperty('--dock-y', Math.round(vv.offsetTop + vv.height - lift) + 'px');
