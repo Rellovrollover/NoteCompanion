@@ -375,6 +375,10 @@
     const list = (await pages.inbox()).sort((a, b) => (b.pinned || 0) - (a.pinned || 0) || (b.updated || 0) - (a.updated || 0));
     const view = el('div', { class: 'view' });
     const ta = el('textarea', { id: 'capture-text', placeholder: 'Quick note…', rows: 2 });
+    // A half-written quick note survives leaving the Inbox or the app being closed.
+    const keepDraft = () => { try { if (ta.value.trim()) localStorage.setItem('nc-draft', ta.value); else localStorage.removeItem('nc-draft'); } catch (e) { /* private mode */ } };
+    try { ta.value = localStorage.getItem('nc-draft') || ''; } catch (e) { /* private mode */ }
+    ta.addEventListener('input', keepDraft);
     ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, innerHeight * 0.4) + 'px'; });
     ta.addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') saveBtn.click(); });
     ta.addEventListener('paste', async (e) => {
@@ -384,7 +388,7 @@
       for (const it of items) { const f = it.getAsFile(); if (f) await (f.type.startsWith('image/') ? captureImage(f) : captureFile(f)); }
       renderInbox(); toast('Added to inbox');
     });
-    const saveBtn = el('button', { class: 'btn primary', type: 'button', onclick: async () => { if (await captureText(ta.value)) { ta.value = ''; ta.style.height = ''; renderInbox(); } } }, 'Save');
+    const saveBtn = el('button', { class: 'btn primary', type: 'button', onclick: async () => { if (await captureText(ta.value)) { ta.value = ''; keepDraft(); ta.style.height = ''; renderInbox(); } } }, 'Save');
     const scanBtn = el('button', { class: 'btn', type: 'button', title: 'Scan a page', 'aria-label': 'Scan', onclick: () => $('#file-scan').click() }, icon('scan'), el('span', {}, 'Scan'));
     const recBtn = el('button', { class: 'btn', type: 'button', title: 'Record a voice note', 'aria-label': 'Record', onclick: () => toggleRecording(recBtn) }, icon('mic'), el('span', {}, 'Record'));
     const fileBtn = el('button', { class: 'btn', type: 'button', title: 'Add a file or photo', 'aria-label': 'File', onclick: () => $('#file-any').click() }, icon('file'), el('span', {}, 'File'));
@@ -1517,14 +1521,22 @@
     await versions.add({ id: p.id, title: p.title, html: state.openedHtml, props: p.props });
     state.openedHtml = html;
   }
+  // Write whatever has been typed but not saved yet, now (leaving the note, or the phone putting the app away).
+  function flushSave() {
+    if (state.readNow) state.readNow();
+    clearTimeout(state.saveTimer);
+    const ps = state.pendingSave; if (!ps) return Promise.resolve();
+    state.pendingSave = null;
+    return pages.update(ps.id, ps.patch).then(() => { if (!PANE) S.schedule(); });
+  }
   function destroyEditor() {
-    clearTimeout(state.saveTimer); clearInterval(state.versionTimer);
-    if (state.pendingSave) { const ps = state.pendingSave; state.pendingSave = null; pages.update(ps.id, ps.patch).then(() => S.schedule()); }
+    const saved = flushSave(); clearInterval(state.versionTimer);
     if (state.pdfTeardown) { try { state.pdfTeardown(); } catch (e) { /* ignore */ } state.pdfTeardown = null; }
     if (state.ink) { try { state.ink.destroy(); } catch (e) { /* ignore */ } state.ink = null; }
     if (state.appTeardown) { try { state.appTeardown(); } catch (e) { /* ignore */ } state.appTeardown = null; }
     if (state.editor) { snapshotIfChanged().catch(() => {}); try { state.editor.remove(); } catch (e) { /* ignore */ } state.editor = null; }
     state.openedPage = null;
+    return saved;
   }
   // A 24px baseline grid: every line of body text, list item and heading sits on it, so ruled and squared paper line up.
   const FONT_BASE = new URL('vendor/fonts/', C.redirectUri).href;
@@ -1875,7 +1887,7 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
     box.replaceChildren(d);
   }
   async function renderPage(id) {
-    destroyEditor();
+    await destroyEditor(); // the last edit is stored before the note is read back
     const p = await pages.get(id);
     if (!p || p.deleted) { content.replaceChildren(el('div', { class: 'view' }, el('h1', {}, 'Page not found'))); return; }
     if (p.kind !== 'app') { notePageOpened(id); drawRecent(); }
@@ -2117,15 +2129,23 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
     }
     function scheduleSave() {
       if (state.pageId !== id || !state.editor) return;
-      let html; try { html = state.editor.getContent(); } catch (e) { return; }
-      if (html === htmlOf(p)) return;
-      queueSave({ html, md: '' });
+      // Reading the whole note back is slow on a long one, so do it when typing pauses, not on every letter.
+      clearTimeout(state.readTimer);
+      state.readNow = () => {
+        clearTimeout(state.readTimer); state.readNow = null;
+        if (state.pageId !== id || !state.editor) return;
+        let html; try { html = state.editor.getContent(); } catch (e) { return; }
+        if (html !== htmlOf(p)) queueSave({ html, md: '' });
+      };
+      state.readTimer = setTimeout(state.readNow, 400);
     }
     function queueSave(patch) {
       Object.assign(p, patch);
       clearTimeout(state.saveTimer);
+      // Keep anything still waiting for this page (a title typed just before the text) in the same save.
+      if (state.pendingSave && state.pendingSave.id === p.id) patch = Object.assign({}, state.pendingSave.patch, patch);
       state.pendingSave = { id: p.id, patch };
-      state.saveTimer = setTimeout(async () => { state.pendingSave = null; await pages.update(p.id, patch); const u = $('#page-updated'); if (u) u.textContent = 'Edited ' + fmtDate(Date.now()); if (!PANE) S.schedule(); refreshTree(); announce('changed'); }, 700);
+      state.saveTimer = setTimeout(async () => { state.pendingSave = null; await pages.update(p.id, patch); const u = $('#page-updated'); if (u) u.textContent = 'Edited ' + fmtDate(Date.now()); if (!PANE) S.schedule(); if ('title' in patch) refreshTree(); announce('changed'); }, 700);
     }
   }
   function pageMenu(p) {
@@ -2633,6 +2653,7 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
   const openPage = (id) => go('#page/' + id);
   async function route() {
     const h = location.hash || '#inbox';
+    if (!PANE && state.booted) rememberPlace(); state.booted = true;
     if (PANE) { const pid = h.startsWith('#page/') ? h.slice(6) : null; const pg = pid ? await pages.get(pid) : null; announce('navigated', { hash: h, title: pg ? (pg.title || 'Untitled') : h.replace('#', '') }); }
     if (h.startsWith('#page/')) return renderPage(h.slice(6));
     destroyEditor(); state.pageId = null; state.sectionId = null;
@@ -2656,6 +2677,33 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
     return renderInbox();
   }
   addEventListener('hashchange', route);
+  // Phones close an app in the background to free memory, and it then reopens at its start address. So keep where you
+  // were (and how far down) and go back there if it's reopened within 12 hours.
+  const PLACE = 'nc-place';
+  function rememberPlace() {
+    if (PANE) return;
+    const h = location.hash || '#inbox'; if (h === '#capture' || !/^#[a-z]+(\/|$)/.test(h)) return;
+    try { localStorage.setItem(PLACE, JSON.stringify({ h, y: Math.round(window.scrollY), t: Date.now() })); } catch (e) { /* private mode */ }
+  }
+  async function returnToPlace() {
+    if (location.search || (location.hash && !(location.hash === '#inbox' && navigator.standalone))) return null;
+    let was = null; try { was = JSON.parse(localStorage.getItem(PLACE) || 'null'); } catch (e) { /* ignore */ }
+    if (!was || Date.now() - was.t > 12 * 3600 * 1000) return null;
+    if (was.h.startsWith('#page/')) { const q = await pages.get(was.h.slice(6)); if (!q || q.deleted) return null; }
+    history.replaceState(null, '', location.pathname + was.h);
+    return was;
+  }
+  function scrollBackTo(y) {
+    if (!y) return;
+    let tries = 0, stop = false; const quit = () => { stop = true; };
+    for (const ev of ['touchstart', 'wheel', 'keydown']) addEventListener(ev, quit, { once: true, passive: true });
+    const step = () => { // the note grows to its full height as the editor loads
+      if (stop) return;
+      if (document.documentElement.scrollHeight - innerHeight >= y - 4) { window.scrollTo(0, y); if (tries > 8) return; }
+      if (++tries < 40) setTimeout(step, 100);
+    };
+    step();
+  }
   const sidebar = $('#sidebar'), scrim = $('#scrim');
   const closeSidebar = () => { sidebar.classList.remove('open'); scrim.classList.remove('open'); };
   const PANE = location.search.indexOf('pane=1') >= 0;
@@ -2726,7 +2774,8 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
     if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); go('#search'); }
     if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'n') { e.preventDefault(); go('#inbox'); setTimeout(() => { const t = $('#capture-text'); if (t) t.focus(); }, 50); }
   });
-  addEventListener('pagehide', () => { snapshotIfChanged().catch(() => {}); });
+  addEventListener('pagehide', () => { flushSave(); rememberPlace(); snapshotIfChanged().catch(() => {}); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { flushSave(); rememberPlace(); } });
 
   // ---------- sync status pill ----------
   const pill = $('#syncpill');
@@ -2826,8 +2875,10 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
     }
     if (PANE) { await refreshTree(); await refreshInboxCount(); await route(); return; }
     await handleURLCapture();
+    const was = await returnToPlace();
     await refreshTree(); await refreshInboxCount();
     await route();
+    if (was) scrollBackTo(was.y);
     try { const sp = localStorage.getItem('nc-split'); if (sp && !isNarrow()) openSplit(sp); } catch (e) { /* ignore */ }
     // Desktop top-bar search: type and go; Ctrl+K / Cmd+K jumps to it.
     const topSearch = $('#topsearch');
