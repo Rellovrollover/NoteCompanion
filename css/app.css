@@ -1670,3 +1670,9 @@ body.typing-note .toast { bottom: auto; top: calc(var(--dock-y, 100vh) - 120px);
 .fmtbar svg { width: 23px; height: 23px; }
 /* With no keyboard under it, keep its buttons above the iPhone's home line: swiping along that switches apps */
 body:not(.keys-up) .fmtbar { padding-bottom: env(safe-area-inset-bottom, 0px); }
+/* Phones: the text lines up with the page's left edge, right under the date; the title is indented a little instead */
+@media (max-width: 899px) {
+  body:not(.fullpage) .page-view > .title-input { padding-left: 14px; }
+  body:not(.fullpage) .page-view > .editor-host.snug { margin-top: -32px; margin-left: -14px; width: calc(100% + 28px) !important; }
+  body:not(.fullpage) .page-view > .editor-host.snug.inked { width: 100% !important; } /* keeps handwriting over the words it was drawn on */
+}

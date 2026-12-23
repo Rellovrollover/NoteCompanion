@@ -2016,7 +2016,7 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
     renderProps(); meta1.append(props);
 
     // On plain white paper the text can sit right under the date; lined, coloured or sized pages (and white pages in dark mode) keep their edge.
-    const host = el('div', { class: 'editor-host' + (!p.paper && !p.size && !p.pcolor && !isDark() ? ' snug' : '') });
+    const host = el('div', { class: 'editor-host' + ((p.paper || 'plain') === 'plain' && !sheetDims(p) && (!p.pcolor || p.pcolor === 'white') && !isDark() ? ' snug' : '') + (p.ink && p.ink.strokes && p.ink.strokes.length ? ' inked' : '') });
     const ta = el('textarea', { id: 'page-editor' });
     host.append(ta); view.append(host);
 
@@ -2032,7 +2032,7 @@ window.NoteCompanion.savePage=function(title,html){try{P.postMessage({nc:'app-pa
     const initial = htmlOf(p); state.stored = initial;
     // The text shows at once, laid out as the editor will have it, while the editor itself loads behind.
     let peek = null;
-    if (initial && isNarrow() && !p.size) { try { // A4 / A5 sheets are scaled by the editor, so those wait for it
+    if (initial && isNarrow() && !sheetDims(p)) { try { // A4 / A5 sheets are scaled by the editor, so those wait for it
       peek = el('div', { class: 'note-peek', 'aria-hidden': 'true' }); const sh = peek.attachShadow({ mode: 'open' });
       const css = document.createElement('style'); css.textContent = EDITOR_CSS.replace(/\bhtml\b/g, '.h').replace(/\bbody\b/g, '.b').replace(/:root\b/g, ':host');
       const b = el('div', { class: 'b mce-content-body', style: 'padding-left:14px;padding-right:14px;margin-left:0;margin-right:0;max-width:none;color:inherit' }); b.innerHTML = initial; b.querySelectorAll('script, iframe, audio, video').forEach((n) => n.remove());
